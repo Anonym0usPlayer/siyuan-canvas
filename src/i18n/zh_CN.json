@@ -413,5 +413,11 @@
   "aiSearchDialogConfirm": "开始探索",
   "aiSearchDialogCancel": "取消",
   "canvasFileNotFound": "画布文件不存在",
-  "cannotOpenExternalCanvasFile": "无法打开工作区外的画布文件"
+  "cannotOpenExternalCanvasFile": "无法打开工作区外的画布文件",
+  "canvasEmbedLock": "锁定预览",
+  "canvasEmbedUnlock": "解锁预览",
+  "canvasEmbedZoomIn": "放大预览",
+  "canvasEmbedZoomOut": "缩小预览",
+  "canvasEmbedZoomReset": "重置缩放",
+  "canvasEmbedFullscreen": "全屏预览"
 }

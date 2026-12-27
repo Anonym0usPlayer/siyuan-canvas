@@ -702,4 +702,140 @@ describe("canvas embed observer", () => {
       "Untitled.canvas",
     )
   })
+
+  it("decorates real preview blocks and renders toolbar controls", () => {
+    document.body.innerHTML = `
+      <div data-node-id="embed-real" data-type="NodeParagraph" class="p" custom-canvas-path="//data/storage/petal/siyuan-canvas/a.canvas">
+        <div contenteditable="true">
+          <div class="img">
+            <span class="protyle-icons"><span class="protyle-icon"><svg><use xlink:href="#iconMore"></use></svg></span></span>
+            <img src="preview" alt="a" />
+          </div>
+        </div>
+      </div>
+    `
+
+    embedObserver.startCanvasEmbedObserver({} as any, "siyuan-canvas")
+
+    const block = document.querySelector<HTMLElement>('[data-node-id="embed-real"]')!
+    expect(block.classList.contains("canvas-embed-preview")).toBe(true)
+    expect(block.dataset.canvasPath).toBe("/data/storage/petal/siyuan-canvas/a.canvas")
+    const toolbar = block.querySelector<HTMLElement>(".img .canvas-embed-toolbar")
+    expect(toolbar).not.toBeNull()
+    expect(toolbar?.getAttribute("data-canvas-embed-toolbar")).toBe("true")
+    const actions = Array.from(toolbar?.querySelectorAll<HTMLElement>("[data-canvas-embed-control]") || [])
+      .map((button) => button.getAttribute("data-canvas-embed-control"))
+    expect(actions).toEqual(["lock", "zoom-out", "reset-zoom", "zoom-in", "fullscreen"])
+    expect(block.style.getPropertyValue("--canvas-embed-zoom")).toBe("1")
+    expect(toolbar?.querySelector('[data-canvas-embed-control="reset-zoom"]')?.textContent).toBe("100%")
+  })
+
+  it("persists lock state and prevents opening a locked preview", async () => {
+    document.body.innerHTML = `
+      <div data-node-id="embed-lock" class="p" custom-canvas-path="/data/storage/petal/siyuan-canvas/a.canvas">
+        <div contenteditable="true"><div class="img"><img src="preview" alt="a" /></div></div>
+      </div>
+    `
+    fetchSyncPost.mockImplementation(async (url: string, data: { id?: string }) => {
+      if (url === "/api/attr/getBlockAttrs") {
+        return {
+          code: 0,
+          data: { "custom-canvas-path": "/data/storage/petal/siyuan-canvas/a.canvas" },
+        }
+      }
+      if (url === "/api/attr/setBlockAttrs") {
+        return { code: 0, data: null }
+      }
+      throw new Error(`Unexpected request ${url} ${JSON.stringify(data)}`)
+    })
+
+    embedObserver.startCanvasEmbedObserver({ app: "app" } as any, "siyuan-canvas")
+    const image = document.querySelector<HTMLImageElement>('[data-node-id="embed-lock"] img')!
+    const nativeViewer = vi.fn()
+    image.addEventListener("click", nativeViewer)
+    const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }))
+
+    click('[data-node-id="embed-lock"] img')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).toHaveBeenCalledTimes(1)
+
+    openTab.mockClear()
+    click('[data-node-id="embed-lock"] [data-canvas-embed-control="lock"]')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fetchSyncPost).toHaveBeenCalledWith("/api/attr/setBlockAttrs", {
+      attrs: { "custom-canvas-locked": "true" },
+      id: "embed-lock",
+    })
+    expect(document.querySelector('[data-canvas-embed-control="lock"]')?.getAttribute("aria-pressed")).toBe("true")
+
+    click('[data-node-id="embed-lock"] img')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).not.toHaveBeenCalled()
+    expect(nativeViewer).not.toHaveBeenCalled()
+
+    click('[data-node-id="embed-lock"] [data-canvas-embed-control="lock"]')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fetchSyncPost).toHaveBeenCalledWith("/api/attr/setBlockAttrs", {
+      attrs: { "custom-canvas-locked": "false" },
+      id: "embed-lock",
+    })
+    click('[data-node-id="embed-lock"] img')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).toHaveBeenCalledTimes(1)
+  })
+
+  it("zooms the preview with toolbar controls and clamps the zoom range", () => {
+    document.body.innerHTML = `
+      <div data-node-id="embed-zoom" class="p" custom-canvas-path="/data/storage/petal/siyuan-canvas/a.canvas">
+        <div contenteditable="true"><div class="img"><img src="preview" alt="a" /></div></div>
+      </div>
+    `
+    embedObserver.startCanvasEmbedObserver({} as any, "siyuan-canvas")
+
+    const block = document.querySelector<HTMLElement>('[data-node-id="embed-zoom"]')!
+    const zoomIn = block.querySelector<HTMLButtonElement>('[data-canvas-embed-control="zoom-in"]')!
+    const zoomOut = block.querySelector<HTMLButtonElement>('[data-canvas-embed-control="zoom-out"]')!
+    const reset = block.querySelector<HTMLButtonElement>('[data-canvas-embed-control="reset-zoom"]')!
+
+    zoomIn.click()
+    expect(block.dataset.canvasEmbedZoom).toBe("1.25")
+    expect(block.style.getPropertyValue("--canvas-embed-zoom")).toBe("1.25")
+    expect(reset.textContent).toBe("125%")
+
+    zoomOut.click()
+    zoomOut.click()
+    expect(block.dataset.canvasEmbedZoom).toBe("0.75")
+
+    reset.click()
+    expect(block.dataset.canvasEmbedZoom).toBe("1")
+    expect(reset.textContent).toBe("100%")
+
+    for (let i = 0; i < 10; i++) zoomIn.click()
+    expect(block.dataset.canvasEmbedZoom).toBe("3")
+    expect(zoomIn.disabled).toBe(true)
+  })
+
+  it("dispatches a native image click for fullscreen preview without opening the canvas tab", async () => {
+    document.body.innerHTML = `
+      <div data-node-id="embed-fullscreen" class="p" custom-canvas-path="/data/storage/petal/siyuan-canvas/a.canvas">
+        <div contenteditable="true"><div class="img"><img src="preview" alt="a" /></div></div>
+      </div>
+    `
+    embedObserver.startCanvasEmbedObserver({ app: "app" } as any, "siyuan-canvas")
+
+    const image = document.querySelector<HTMLImageElement>('[data-node-id="embed-fullscreen"] img')!
+    const nativeViewer = vi.fn()
+    image.addEventListener("click", nativeViewer)
+    document.querySelector<HTMLElement>('[data-canvas-embed-control="fullscreen"]')?.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(nativeViewer).toHaveBeenCalledTimes(1)
+    expect(openTab).not.toHaveBeenCalled()
+  })
 })

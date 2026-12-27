@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { generateCanvasEmbedSvg, generateCanvasEmbedDataUrl } from "@/canvas/canvas-embed-preview"
 import type { CanvasDocument } from "@/canvas/types"
 
@@ -93,5 +95,13 @@ describe("generateCanvasEmbedDataUrl", () => {
     })
     const url = generateCanvasEmbedDataUrl(doc)
     expect(url).toMatch(/^data:image\/svg\+xml;base64,/)
+  })
+
+  it("styles the preview toolbar and hides the native image more button", () => {
+    const scss = readFileSync(resolve(process.cwd(), "src/index.scss"), "utf8")
+    expect(scss).toMatch(/\.canvas-embed-preview \.img \.protyle-icons\s*\{\s*display: none !important;/)
+    expect(scss).toContain("zoom: var(--canvas-embed-zoom, 1)")
+    expect(scss).toContain(".canvas-embed-toolbar")
+    expect(scss).toContain(".canvas-embed-preview:hover .canvas-embed-toolbar")
   })
 })

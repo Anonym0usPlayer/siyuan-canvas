@@ -12,11 +12,110 @@
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
 }
 
+.p.canvas-embed-preview {
+  display: block;
+}
+
+.canvas-embed-preview > div[contenteditable] {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .canvas-embed-preview img {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: 6px;
+}
+
+.canvas-embed-preview .img {
+  position: relative;
+}
+
+.canvas-embed-preview .img .protyle-icons {
+  display: none !important;
+}
+
+.canvas-embed-preview .img img {
+  zoom: var(--canvas-embed-zoom, 1);
+}
+
+.canvas-embed-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--b3-border-color);
+  border-radius: 8px;
+  background: var(--b3-theme-surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.canvas-embed-preview:hover .canvas-embed-toolbar,
+.canvas-embed-preview:focus-within .canvas-embed-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.canvas-embed-toolbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--b3-theme-on-surface);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.canvas-embed-toolbar__btn:hover:not(:disabled) {
+  background: var(--b3-theme-background);
+  color: var(--b3-theme-primary);
+}
+
+.canvas-embed-toolbar__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.canvas-embed-toolbar__btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.canvas-embed-toolbar__btn--zoom {
+  width: auto;
+  min-width: 38px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-embed-toolbar__divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--b3-border-color);
+}
+
+@media (hover: none) {
+  .canvas-embed-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .canvas-embed-badge {
@@ -324,5 +423,3 @@ input[data-setting-key][type="checkbox"]:checked::after {
   height: 12px !important;
   background-color: var(--b3-switch-checked, #ffffff) !important;
 }
-
-

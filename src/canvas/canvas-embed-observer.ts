@@ -3,12 +3,14 @@ import { getAllEditor } from "siyuan"
 import {
   getBlockAttrs,
   getFileText,
+  setBlockAttrs,
   sql,
 } from "@/api"
 import {
   CANVAS_EMBED_BOUND_ATTR,
   CANVAS_EMBED_CLASS,
   CANVAS_EMBED_REFRESH_EVENT,
+  CANVAS_PATH_ATTR,
   type CanvasEmbedRefreshEventDetail,
   refreshCanvasEmbedBlock,
 } from "@/canvas/canvas-embed-insert"
@@ -18,6 +20,7 @@ import { generateCanvasEmbedDataUrl } from "@/canvas/canvas-embed-preview"
 import { parseCanvasDocument } from "@/canvas/format"
 import { openCanvasEditorTab } from "@/canvas/plugin-tabs"
 import { handleCanvasLinkClick, isCanvasLinkClick } from "@/canvas/canvas-link-observer"
+import { createCanvasI18n } from "@/i18n/canvas"
 
 let observer: MutationObserver | null = null
 let refreshListener: ((event: Event) => void) | null = null
@@ -25,6 +28,14 @@ let delegatedClickListener: ((event: MouseEvent) => void) | null = null
 const iframeClickListeners = new WeakMap<Document, (event: MouseEvent) => void>()
 const iframeLoadListeners = new WeakMap<HTMLIFrameElement, () => void>()
 const CANVAS_EMBED_IFRAME_OVERLAY_ATTR = "data-canvas-embed-iframe-overlay"
+const CANVAS_EMBED_TOOLBAR_ATTR = "data-canvas-embed-toolbar"
+const CANVAS_EMBED_CONTROL_ATTR = "data-canvas-embed-control"
+const CANVAS_EMBED_LOCKED_ATTR = "custom-canvas-locked"
+const CANVAS_EMBED_LOCKED_DATA = "canvasEmbedLocked"
+const CANVAS_EMBED_ZOOM_STEP = 0.25
+const CANVAS_EMBED_MIN_ZOOM = 0.5
+const CANVAS_EMBED_MAX_ZOOM = 3
+let suppressCanvasEmbedOpen = false
 
 let debugEnabled = false
 
@@ -37,18 +48,200 @@ function debugCanvasEmbed(message: string, data?: Record<string, unknown>) {
   console.debug(`[siyuan-canvas] ${message}`, data || {})
 }
 
-function bindCanvasEmbedClick(element: HTMLElement, plugin: Plugin, pluginName: string) {
-  if (element.getAttribute(CANVAS_EMBED_BOUND_ATTR) === "true") return
+function getCanvasEmbedI18n(plugin: Plugin) {
+  return createCanvasI18n((plugin as Plugin & { i18n?: Record<string, string> }).i18n)
+}
 
-  const canvasPath = normalizeCanvasPath(element.dataset.canvasPath || "")
-  if (!canvasPath) return
+function isCanvasEmbedLocked(element: HTMLElement): boolean {
+  return element.getAttribute("data-canvas-embed-locked") === "true"
+    || element.getAttribute(CANVAS_EMBED_LOCKED_ATTR) === "true"
+}
 
-  element.setAttribute(CANVAS_EMBED_BOUND_ATTR, "true")
-  element.style.cursor = "pointer"
+function isCanvasEmbedControlTarget(event: Event): boolean {
+  const target = event.target instanceof Element ? event.target : null
+  return Boolean(target?.closest(`[${CANVAS_EMBED_CONTROL_ATTR}]`))
+}
 
-  const openHandler = (event: Event) => {
+function getCanvasEmbedZoom(element: HTMLElement): number {
+  const zoom = Number(element.dataset.canvasEmbedZoom || 1)
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+}
+
+function applyCanvasEmbedZoom(element: HTMLElement, value: number) {
+  const zoom = Math.min(
+    CANVAS_EMBED_MAX_ZOOM,
+    Math.max(CANVAS_EMBED_MIN_ZOOM, Math.round(value / CANVAS_EMBED_ZOOM_STEP) * CANVAS_EMBED_ZOOM_STEP),
+  )
+  element.dataset.canvasEmbedZoom = String(zoom)
+  element.style.setProperty("--canvas-embed-zoom", String(zoom))
+
+  const label = element.querySelector<HTMLButtonElement>(`[${CANVAS_EMBED_CONTROL_ATTR}="reset-zoom"]`)
+  if (label) {
+    label.textContent = `${Math.round(zoom * 100)}%`
+  }
+
+  const zoomOut = element.querySelector<HTMLButtonElement>(`[${CANVAS_EMBED_CONTROL_ATTR}="zoom-out"]`)
+  const zoomIn = element.querySelector<HTMLButtonElement>(`[${CANVAS_EMBED_CONTROL_ATTR}="zoom-in"]`)
+  if (zoomOut) zoomOut.disabled = zoom <= CANVAS_EMBED_MIN_ZOOM
+  if (zoomIn) zoomIn.disabled = zoom >= CANVAS_EMBED_MAX_ZOOM
+}
+
+function updateCanvasEmbedLockUi(element: HTMLElement, plugin: Plugin) {
+  const locked = isCanvasEmbedLocked(element)
+  const t = getCanvasEmbedI18n(plugin)
+  const button = element.querySelector<HTMLButtonElement>(`[${CANVAS_EMBED_CONTROL_ATTR}="lock"]`)
+  if (!button) return
+
+  const label = locked ? t("canvasEmbedUnlock") : t("canvasEmbedLock")
+  button.title = label
+  button.setAttribute("aria-label", label)
+  button.setAttribute("aria-pressed", String(locked))
+  const use = button.querySelector("use")
+  if (use) {
+    const icon = locked ? "#iconLock" : "#iconUnlock"
+    use.setAttribute("xlink:href", icon)
+    use.setAttribute("href", icon)
+  }
+}
+
+function setCanvasEmbedLocked(element: HTMLElement, locked: boolean, plugin: Plugin, persist = true) {
+  element.setAttribute("data-canvas-embed-locked", String(locked))
+  element.setAttribute(CANVAS_EMBED_LOCKED_ATTR, String(locked))
+  element.style.cursor = locked ? "default" : "pointer"
+  updateCanvasEmbedLockUi(element, plugin)
+
+  if (!persist) return
+  const blockId = findCanvasEmbedBlockId(element)
+  if (!blockId) return
+  void setBlockAttrs(blockId, { [CANVAS_EMBED_LOCKED_ATTR]: String(locked) }).catch(() => {
+    debugCanvasEmbed("failed to persist canvas embed lock state", { blockId, locked })
+  })
+}
+
+function createCanvasEmbedButton(
+  action: string,
+  icon: string,
+  label: string,
+  extraClass = "",
+): HTMLButtonElement {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = `canvas-embed-toolbar__btn${extraClass ? ` ${extraClass}` : ""}`
+  button.setAttribute(CANVAS_EMBED_CONTROL_ATTR, action)
+  button.title = label
+  button.setAttribute("aria-label", label)
+  if (icon) {
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use xlink:href="#${icon}"></use></svg>`
+  }
+  return button
+}
+
+function openCanvasEmbedFullscreen(element: HTMLElement) {
+  const image = element.querySelector<HTMLImageElement>("img")
+  if (!image) return
+
+  suppressCanvasEmbedOpen = true
+  try {
+    image.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }))
+  } finally {
+    suppressCanvasEmbedOpen = false
+  }
+}
+
+function ensureCanvasEmbedToolbar(element: HTMLElement, plugin: Plugin) {
+  if (element.querySelector(`[${CANVAS_EMBED_TOOLBAR_ATTR}="true"]`)) {
+    updateCanvasEmbedLockUi(element, plugin)
+    applyCanvasEmbedZoom(element, getCanvasEmbedZoom(element))
+    return
+  }
+
+  const t = getCanvasEmbedI18n(plugin)
+  const toolbar = document.createElement("div")
+  toolbar.className = "canvas-embed-toolbar"
+  toolbar.setAttribute(CANVAS_EMBED_TOOLBAR_ATTR, "true")
+  toolbar.setAttribute(CANVAS_EMBED_CONTROL_ATTR, "true")
+  toolbar.setAttribute("contenteditable", "false")
+
+  const lockButton = createCanvasEmbedButton("lock", "iconUnlock", t("canvasEmbedLock"))
+  lockButton.addEventListener("click", (event) => {
     event.preventDefault()
     event.stopPropagation()
+    setCanvasEmbedLocked(element, !isCanvasEmbedLocked(element), plugin)
+  })
+
+  const zoomOut = createCanvasEmbedButton("zoom-out", "iconZoomOut", t("canvasEmbedZoomOut"))
+  zoomOut.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    applyCanvasEmbedZoom(element, getCanvasEmbedZoom(element) - CANVAS_EMBED_ZOOM_STEP)
+  })
+
+  const resetZoom = createCanvasEmbedButton("reset-zoom", "", t("canvasEmbedZoomReset"), "canvas-embed-toolbar__btn--zoom")
+  resetZoom.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    applyCanvasEmbedZoom(element, 1)
+  })
+
+  const zoomIn = createCanvasEmbedButton("zoom-in", "iconZoomIn", t("canvasEmbedZoomIn"))
+  zoomIn.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    applyCanvasEmbedZoom(element, getCanvasEmbedZoom(element) + CANVAS_EMBED_ZOOM_STEP)
+  })
+
+  const fullscreen = createCanvasEmbedButton("fullscreen", "iconFullscreen", t("canvasEmbedFullscreen"))
+  fullscreen.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    openCanvasEmbedFullscreen(element)
+  })
+
+  const divider = () => {
+    const item = document.createElement("span")
+    item.className = "canvas-embed-toolbar__divider"
+    item.setAttribute("aria-hidden", "true")
+    return item
+  }
+
+  toolbar.append(lockButton, divider(), zoomOut, resetZoom, zoomIn, divider(), fullscreen)
+  const imageHost = element.querySelector<HTMLElement>(".img") || element
+  imageHost.appendChild(toolbar)
+  updateCanvasEmbedLockUi(element, plugin)
+  applyCanvasEmbedZoom(element, getCanvasEmbedZoom(element))
+}
+
+function prepareCanvasEmbedElement(element: HTMLElement): string {
+  const canvasPath = normalizeCanvasPath(
+    element.getAttribute(CANVAS_PATH_ATTR) || element.dataset.canvasPath || "",
+  )
+  if (!canvasPath) return ""
+
+  element.classList.add(CANVAS_EMBED_CLASS)
+  element.dataset.canvasPath = canvasPath
+  if (element.getAttribute(CANVAS_EMBED_LOCKED_ATTR) === "true") {
+    element.setAttribute("data-canvas-embed-locked", "true")
+  }
+  return canvasPath
+}
+
+function bindCanvasEmbedClick(element: HTMLElement, plugin: Plugin, pluginName: string) {
+  const canvasPath = prepareCanvasEmbedElement(element)
+  if (!canvasPath) return
+
+  ensureCanvasEmbedToolbar(element, plugin)
+  element.style.cursor = isCanvasEmbedLocked(element) ? "default" : "pointer"
+  if (element.getAttribute(CANVAS_EMBED_BOUND_ATTR) === "true") return
+
+  element.setAttribute(CANVAS_EMBED_BOUND_ATTR, "true")
+  const openHandler = (event: Event) => {
+    if (suppressCanvasEmbedOpen || isCanvasEmbedControlTarget(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (isCanvasEmbedLocked(element)) return
     void openCanvasEditorTab(plugin, pluginName, { path: canvasPath }, "Untitled.canvas")
   }
   element.addEventListener("click", openHandler)
@@ -56,7 +249,13 @@ function bindCanvasEmbedClick(element: HTMLElement, plugin: Plugin, pluginName: 
 }
 
 function scanAndBind(root: Element, plugin: Plugin, pluginName: string) {
-  const elements = root.querySelectorAll<HTMLElement>(`.${CANVAS_EMBED_CLASS}`)
+  const elements = new Set<HTMLElement>()
+  if (root instanceof HTMLElement && (root.matches(`.${CANVAS_EMBED_CLASS}`) || root.hasAttribute(CANVAS_PATH_ATTR))) {
+    elements.add(root)
+  }
+  root.querySelectorAll<HTMLElement>(`.${CANVAS_EMBED_CLASS}, [${CANVAS_PATH_ATTR}]`).forEach((element) => {
+    elements.add(element)
+  })
   for (const el of elements) {
     bindCanvasEmbedClick(el, plugin, pluginName)
   }
@@ -116,6 +315,18 @@ function findCanvasEmbedPathFromElements(elements: Element[]): string {
     if (embedPath) return embedPath
   }
   return ""
+}
+
+function findCanvasEmbedElementFromEvent(event: Event): HTMLElement | null {
+  for (const element of getEventElements(event)) {
+    if (element instanceof HTMLElement
+      && (element.classList.contains(CANVAS_EMBED_CLASS) || element.hasAttribute(CANVAS_PATH_ATTR))) {
+      return element
+    }
+    const embed = element.closest?.<HTMLElement>(`.${CANVAS_EMBED_CLASS}, [${CANVAS_PATH_ATTR}]`)
+    if (embed) return embed
+  }
+  return null
 }
 
 function findBlockIdFromElements(elements: Element[]): string {
@@ -509,6 +720,15 @@ export function startCanvasEmbedObserver(plugin: Plugin, pluginName: string, opt
     if (isCanvasLinkClick(event)) {
       void handleCanvasLinkClick(event, plugin, pluginName)
       return
+    }
+    if (suppressCanvasEmbedOpen || isCanvasEmbedControlTarget(event)) {
+      return
+    }
+    const embed = findCanvasEmbedElementFromEvent(event)
+    if (embed) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (isCanvasEmbedLocked(embed)) return
     }
     void openCanvasFromClickedImage(event, plugin, pluginName)
   }
