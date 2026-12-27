@@ -403,6 +403,7 @@ export function createCanvasEditorFileActions(options: CanvasEditorFileActionOpt
       detectExternalChanges: getPluginSettings().detectExternalChanges,
       direct: true,
     })
+    dispatchCanvasEmbedRefresh(path)
   }
 
   async function silentSave() {

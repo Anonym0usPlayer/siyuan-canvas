@@ -1854,6 +1854,34 @@ Only an intro.`,
     wrapper.unmount()
   })
 
+  it("refreshes embedded previews after a silent workspace save", async () => {
+    const path = "/data/storage/petal/siyuan-canvas/silent-sync.canvas"
+    workspaceFiles.set(path, createCanvasRaw("before silent edit"))
+    const refreshListener = vi.fn()
+    window.addEventListener("siyuan-canvas-embed-refresh", refreshListener)
+    const { editor, wrapper } = await mountEditor()
+
+    await editor.openWorkspacePath(path)
+    await flushEditor()
+
+    editor.addNode("text")
+    await flushEditor()
+    const createdNodeId = editor.state.selectedNodeId
+    editor.updateTextNodeContent(createdNodeId, "after silent edit")
+    await flushEditor()
+
+    await editor.silentSave()
+    await flushEditor()
+
+    expect(workspaceFiles.get(path)).toContain("after silent edit")
+    expect(refreshListener).toHaveBeenCalledWith(expect.objectContaining({
+      detail: { path },
+    }))
+
+    window.removeEventListener("siyuan-canvas-embed-refresh", refreshListener)
+    wrapper.unmount()
+  })
+
   it("saves a local canvas back to its original file path by default", async () => {
     const localPath = "C:\\canvas\\save-local.canvas"
     localFiles.set(localPath, createCanvasRaw("before edit"))
