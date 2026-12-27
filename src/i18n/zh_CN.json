@@ -419,5 +419,6 @@
   "canvasEmbedZoomIn": "放大预览",
   "canvasEmbedZoomOut": "缩小预览",
   "canvasEmbedZoomReset": "重置缩放",
-  "canvasEmbedFullscreen": "全屏预览"
+  "canvasEmbedFullscreen": "全屏预览",
+  "canvasEmbedEdit": "编辑Canvas"
 }

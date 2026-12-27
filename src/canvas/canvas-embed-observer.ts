@@ -151,7 +151,7 @@ function openCanvasEmbedFullscreen(element: HTMLElement) {
   }
 }
 
-function ensureCanvasEmbedToolbar(element: HTMLElement, plugin: Plugin) {
+function ensureCanvasEmbedToolbar(element: HTMLElement, plugin: Plugin, pluginName: string) {
   if (element.querySelector(`[${CANVAS_EMBED_TOOLBAR_ATTR}="true"]`)) {
     updateCanvasEmbedLockUi(element, plugin)
     applyCanvasEmbedZoom(element, getCanvasEmbedZoom(element))
@@ -200,6 +200,24 @@ function ensureCanvasEmbedToolbar(element: HTMLElement, plugin: Plugin) {
     openCanvasEmbedFullscreen(element)
   })
 
+  const editButton = createCanvasEmbedButton("edit", "iconEdit", t("canvasEmbedEdit"), "canvas-embed-toolbar__btn--edit")
+  const editLabel = document.createElement("span")
+  editLabel.textContent = t("canvasEmbedEdit")
+  editButton.appendChild(editLabel)
+  editButton.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const blockId = findCanvasEmbedBlockId(element)
+    const canvasPath = normalizeCanvasPath(
+      element.dataset.canvasPath || element.getAttribute(CANVAS_PATH_ATTR) || "",
+    )
+    if (blockId) {
+      void openCanvasFromBlockIdOrPath(event, blockId, canvasPath, plugin, pluginName)
+      return
+    }
+    openCanvasFromPath(event, canvasPath, plugin, pluginName)
+  })
+
   const divider = () => {
     const item = document.createElement("span")
     item.className = "canvas-embed-toolbar__divider"
@@ -207,7 +225,7 @@ function ensureCanvasEmbedToolbar(element: HTMLElement, plugin: Plugin) {
     return item
   }
 
-  toolbar.append(lockButton, divider(), zoomOut, resetZoom, zoomIn, divider(), fullscreen)
+  toolbar.append(lockButton, divider(), zoomOut, resetZoom, zoomIn, divider(), fullscreen, divider(), editButton)
   const imageHost = element.querySelector<HTMLElement>(".img") || element
   imageHost.appendChild(toolbar)
   updateCanvasEmbedLockUi(element, plugin)
@@ -232,20 +250,11 @@ function bindCanvasEmbedClick(element: HTMLElement, plugin: Plugin, pluginName: 
   const canvasPath = prepareCanvasEmbedElement(element)
   if (!canvasPath) return
 
-  ensureCanvasEmbedToolbar(element, plugin)
+  ensureCanvasEmbedToolbar(element, plugin, pluginName)
   element.style.cursor = isCanvasEmbedLocked(element) ? "default" : "pointer"
   if (element.getAttribute(CANVAS_EMBED_BOUND_ATTR) === "true") return
 
   element.setAttribute(CANVAS_EMBED_BOUND_ATTR, "true")
-  const openHandler = (event: Event) => {
-    if (suppressCanvasEmbedOpen || isCanvasEmbedControlTarget(event)) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (isCanvasEmbedLocked(element)) return
-    void openCanvasEditorTab(plugin, pluginName, { path: canvasPath }, "Untitled.canvas")
-  }
-  element.addEventListener("click", openHandler)
-  element.addEventListener("touchend", openHandler)
 }
 
 function scanAndBind(root: Element, plugin: Plugin, pluginName: string) {
@@ -329,26 +338,6 @@ function findCanvasEmbedElementFromEvent(event: Event): HTMLElement | null {
   return null
 }
 
-function findBlockIdFromElements(elements: Element[]): string {
-  for (const element of elements) {
-    const blockId = element.closest?.<HTMLElement>("[data-node-id]")?.getAttribute("data-node-id") || ""
-    if (blockId) return blockId
-  }
-  return ""
-}
-
-function summarizeElements(elements: Element[]): string[] {
-  return elements.slice(0, 8).map((element) => {
-    const id = element.id ? `#${element.id}` : ""
-    const classes = element.className && typeof element.className === "string"
-      ? `.${element.className.split(/\s+/).filter(Boolean).slice(0, 3).join(".")}`
-      : ""
-    const nodeId = element instanceof HTMLElement && element.dataset.nodeId ? `[data-node-id=${element.dataset.nodeId}]` : ""
-    const canvasPath = element instanceof HTMLElement && element.dataset.canvasPath ? "[data-canvas-path]" : ""
-    return `${element.tagName.toLowerCase()}${id}${classes}${nodeId}${canvasPath}`
-  })
-}
-
 function findCanvasEmbedPathInDocument(doc: Document): string {
   const embed = doc.querySelector<HTMLElement>(`.${CANVAS_EMBED_CLASS}[data-canvas-path]`)
   return normalizeCanvasPath(embed?.dataset.canvasPath || "")
@@ -389,39 +378,6 @@ function openCanvasFromPath(event: Event, canvasPath: string, plugin: Plugin, pl
   event.stopPropagation()
   debugCanvasEmbed("open canvas embed from path", { path: normalizedPath })
   void openCanvasEditorTab(plugin, pluginName, { path: normalizedPath }, "Untitled.canvas")
-}
-
-async function openCanvasFromClickedImage(event: Event, plugin: Plugin, pluginName: string) {
-  const elements = getEventElements(event)
-  const canvasPath = findCanvasEmbedPathFromElements(elements)
-  const isEmbedCandidate = elements.some(
-    (el) =>
-      el.classList?.contains(CANVAS_EMBED_CLASS) ||
-      el.hasAttribute?.("data-canvas-path") ||
-      el.textContent?.includes("canvas-embed"),
-  )
-
-  if (!canvasPath && !isEmbedCandidate) {
-    return
-  }
-
-  const blockId = findBlockIdFromElements(elements)
-  if (blockId || canvasPath) {
-    debugCanvasEmbed("document canvas embed click candidate", {
-      blockId,
-      hasCanvasPath: Boolean(canvasPath),
-      path: summarizeElements(elements),
-    })
-  }
-
-  if (blockId) {
-    await openCanvasFromBlockIdOrPath(event, blockId, canvasPath, plugin, pluginName)
-    return
-  }
-
-  if (canvasPath) {
-    openCanvasFromPath(event, canvasPath, plugin, pluginName)
-  }
 }
 
 async function ensureIframeClickOverlay(
@@ -725,12 +681,10 @@ export function startCanvasEmbedObserver(plugin: Plugin, pluginName: string, opt
       return
     }
     const embed = findCanvasEmbedElementFromEvent(event)
-    if (embed) {
+    if (embed && isCanvasEmbedLocked(embed)) {
       event.preventDefault()
       event.stopPropagation()
-      if (isCanvasEmbedLocked(embed)) return
     }
-    void openCanvasFromClickedImage(event, plugin, pluginName)
   }
   document.addEventListener("click", delegatedClickListener, true)
   document.addEventListener("touchend", delegatedClickListener, true)

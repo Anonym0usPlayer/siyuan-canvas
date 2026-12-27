@@ -436,45 +436,30 @@ describe("canvas embed observer", () => {
     }))
   })
 
-  it("opens a canvas from a reloaded image block by reading the custom canvas path attribute", async () => {
+  it("does not open a canvas when clicking a reloaded image preview", async () => {
     document.body.innerHTML = `
       <div data-node-id="embed-reloaded">
         <span>canvas-embed</span>
         <img src="preview" alt="Canvas" />
       </div>
     `
-    fetchSyncPost.mockImplementation(async (url: string, data: { id?: string }) => {
-      if (url === "/api/attr/getBlockAttrs") {
-        return {
-          code: 0,
-          data: {
-            "custom-canvas-path": "/data/storage/petal/siyuan-canvas/a.canvas",
-          },
-        }
-      }
-      throw new Error(`Unexpected request ${url} ${JSON.stringify(data)}`)
-    })
-
     embedObserver.startCanvasEmbedObserver({ app: "app" } as any, "siyuan-canvas")
 
-    document.querySelector<HTMLImageElement>('[data-node-id="embed-reloaded"] img')?.dispatchEvent(new MouseEvent("click", {
+    const image = document.querySelector<HTMLImageElement>('[data-node-id="embed-reloaded"] img')!
+    const nativeViewer = vi.fn()
+    image.addEventListener("click", nativeViewer)
+    image.dispatchEvent(new MouseEvent("click", {
       bubbles: true,
       cancelable: true,
     }))
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    expect(fetchSyncPost).toHaveBeenCalledWith("/api/attr/getBlockAttrs", {
-      id: "embed-reloaded",
-    })
-    expect(openTab).toHaveBeenCalledWith(
-      { app: "app" },
-      "siyuan-canvas",
-      { path: "/data/storage/petal/siyuan-canvas/a.canvas" },
-      "Untitled.canvas",
-    )
+    expect(nativeViewer).toHaveBeenCalledTimes(1)
+    expect(fetchSyncPost).not.toHaveBeenCalledWith("/api/attr/getBlockAttrs", expect.anything())
+    expect(openTab).not.toHaveBeenCalled()
   })
 
-  it("falls back to the preview data path when a clicked block has no custom canvas path attribute", async () => {
+  it("falls back to the preview data path when clicking the edit button of a block without a custom canvas path attribute", async () => {
     document.body.innerHTML = `
       <div data-node-id="embed-without-attr">
         <div class="canvas-embed-preview" data-canvas-path="//data/storage/petal/siyuan-canvas/a.canvas">
@@ -494,12 +479,19 @@ describe("canvas embed observer", () => {
 
     embedObserver.startCanvasEmbedObserver({ app: "app" } as any, "siyuan-canvas")
 
-    document.querySelector<HTMLImageElement>('[data-node-id="embed-without-attr"] img')?.dispatchEvent(new MouseEvent("click", {
+    const image = document.querySelector<HTMLImageElement>('[data-node-id="embed-without-attr"] img')!
+    image.dispatchEvent(new MouseEvent("click", {
       bubbles: true,
       cancelable: true,
     }))
     await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).not.toHaveBeenCalled()
 
+    document.querySelector<HTMLElement>('[data-node-id="embed-without-attr"] [data-canvas-embed-control="edit"]')?.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fetchSyncPost).toHaveBeenCalledWith("/api/attr/getBlockAttrs", {
       id: "embed-without-attr",
     })
@@ -641,7 +633,7 @@ describe("canvas embed observer", () => {
     )
   })
 
-  it("opens a canvas from a reloaded preview path when no block id is available", async () => {
+  it("opens a canvas from the edit button of a reloaded preview when no block id is available", async () => {
     document.body.innerHTML = `
       <div class="canvas-embed-preview" data-canvas-path="//data/storage/petal/siyuan-canvas/a.canvas">
         <img src="preview" alt="Canvas" />
@@ -650,12 +642,19 @@ describe("canvas embed observer", () => {
 
     embedObserver.startCanvasEmbedObserver({ app: "app" } as any, "siyuan-canvas")
 
-    document.querySelector<HTMLImageElement>("img")?.dispatchEvent(new MouseEvent("click", {
+    const image = document.querySelector<HTMLImageElement>("img")!
+    image.dispatchEvent(new MouseEvent("click", {
       bubbles: true,
       cancelable: true,
     }))
     await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).not.toHaveBeenCalled()
 
+    document.querySelector<HTMLElement>('[data-canvas-embed-control="edit"]')?.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fetchSyncPost).not.toHaveBeenCalledWith("/api/attr/getBlockAttrs", expect.anything())
     expect(openTab).toHaveBeenCalledWith(
       { app: "app" },
@@ -725,12 +724,15 @@ describe("canvas embed observer", () => {
     expect(toolbar?.getAttribute("data-canvas-embed-toolbar")).toBe("true")
     const actions = Array.from(toolbar?.querySelectorAll<HTMLElement>("[data-canvas-embed-control]") || [])
       .map((button) => button.getAttribute("data-canvas-embed-control"))
-    expect(actions).toEqual(["lock", "zoom-out", "reset-zoom", "zoom-in", "fullscreen"])
+    expect(actions).toEqual(["lock", "zoom-out", "reset-zoom", "zoom-in", "fullscreen", "edit"])
     expect(block.style.getPropertyValue("--canvas-embed-zoom")).toBe("1")
     expect(toolbar?.querySelector('[data-canvas-embed-control="reset-zoom"]')?.textContent).toBe("100%")
+    const editButton = toolbar?.querySelector<HTMLElement>('[data-canvas-embed-control="edit"]')
+    expect(editButton?.textContent).toContain("编辑Canvas")
+    expect(editButton?.getAttribute("aria-label")).toBe("编辑Canvas")
   })
 
-  it("persists lock state and prevents opening a locked preview", async () => {
+  it("persists lock state and only opens the canvas from the edit button", async () => {
     document.body.innerHTML = `
       <div data-node-id="embed-lock" class="p" custom-canvas-path="/data/storage/petal/siyuan-canvas/a.canvas">
         <div contenteditable="true"><div class="img"><img src="preview" alt="a" /></div></div>
@@ -760,9 +762,9 @@ describe("canvas embed observer", () => {
 
     click('[data-node-id="embed-lock"] img')
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(openTab).toHaveBeenCalledTimes(1)
+    expect(nativeViewer).toHaveBeenCalledTimes(1)
+    expect(openTab).not.toHaveBeenCalled()
 
-    openTab.mockClear()
     click('[data-node-id="embed-lock"] [data-canvas-embed-control="lock"]')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fetchSyncPost).toHaveBeenCalledWith("/api/attr/setBlockAttrs", {
@@ -774,7 +776,17 @@ describe("canvas embed observer", () => {
     click('[data-node-id="embed-lock"] img')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(openTab).not.toHaveBeenCalled()
-    expect(nativeViewer).not.toHaveBeenCalled()
+    expect(nativeViewer).toHaveBeenCalledTimes(1)
+
+    click('[data-node-id="embed-lock"] [data-canvas-embed-control="edit"]')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(openTab).toHaveBeenCalledWith(
+      { app: "app" },
+      "siyuan-canvas",
+      { path: "/data/storage/petal/siyuan-canvas/a.canvas" },
+      "Untitled.canvas",
+    )
+    openTab.mockClear()
 
     click('[data-node-id="embed-lock"] [data-canvas-embed-control="lock"]')
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -784,7 +796,8 @@ describe("canvas embed observer", () => {
     })
     click('[data-node-id="embed-lock"] img')
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(openTab).toHaveBeenCalledTimes(1)
+    expect(nativeViewer).toHaveBeenCalledTimes(2)
+    expect(openTab).not.toHaveBeenCalled()
   })
 
   it("zooms the preview with toolbar controls and clamps the zoom range", () => {

@@ -419,5 +419,6 @@
   "canvasEmbedZoomIn": "Zoom in",
   "canvasEmbedZoomOut": "Zoom out",
   "canvasEmbedZoomReset": "Reset zoom",
-  "canvasEmbedFullscreen": "Fullscreen preview"
+  "canvasEmbedFullscreen": "Fullscreen preview",
+  "canvasEmbedEdit": "Edit Canvas"
 }
