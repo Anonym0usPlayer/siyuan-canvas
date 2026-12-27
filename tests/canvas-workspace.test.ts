@@ -1992,6 +1992,15 @@ describe("CanvasWorkspace", () => {
     expect(stageBlock).not.toContain("linear-gradient")
   })
 
+  it("isolates canvas overlays so native SiYuan dialogs stay above them", () => {
+    const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
+    const shellBlock = stylesheet.slice(stylesheet.indexOf(".canvas-shell {"), stylesheet.indexOf(".canvas-shell[data-theme-mode"))
+
+    expect(shellBlock).toContain("position: relative;")
+    expect(shellBlock).toContain("isolation: isolate;")
+    expect(shellBlock).toContain("z-index: 0;")
+  })
+
   it("scales and translates the stage grid together with the canvas viewport", async () => {
     currentEditor = createEditorMock()
     currentEditor.viewport = reactive({ scale: 1, x: 0, y: 0 })
