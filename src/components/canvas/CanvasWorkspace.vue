@@ -900,7 +900,7 @@
             type="button"
             @click.stop="editor.centerEdgeInViewport"
           >
-            <CanvasIcon class="selection-toolbar__icon" name="center" />
+            <CanvasIcon class="selection-toolbar__icon" name="focus" />
           </button>
           <div
             class="selection-toolbar__menu"
@@ -974,7 +974,7 @@
             type="button"
             @click.stop="editor.startEdgeLabelEditing"
           >
-            <CanvasIcon class="selection-toolbar__icon" name="edit" />
+            <CanvasIcon class="selection-toolbar__icon" name="edge-label" />
           </button>
         </div>
 
@@ -1196,7 +1196,7 @@
           >
             <CanvasIcon
               class="selection-toolbar__icon"
-              name="center"
+              name="focus"
             />
           </button>
           <button
@@ -1317,7 +1317,7 @@
           >
             <CanvasIcon
               class="selection-toolbar__icon"
-              name="arrange-row"
+              name="relayout"
             />
           </button>
           <button

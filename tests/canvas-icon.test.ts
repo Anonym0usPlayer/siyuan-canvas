@@ -57,4 +57,62 @@ describe('canvas-icon', () => {
       expect(markup, name).not.toContain('viewBox="0 0 48 48"')
     }
   })
+
+  it('uses compact 24px outline icons for the selection and edge toolbars', () => {
+    const names = [
+      'play',
+      'delete',
+      'color',
+      'focus',
+      'refresh',
+      'ai-search',
+      'decompose',
+      'sprout',
+      'convert',
+      'convert-to-text',
+      'edit',
+      'relayout',
+      'group',
+      'align',
+      'edge-label',
+      'edge-direction',
+      'direction-none',
+      'direction-single',
+      'direction-both',
+      'left-align',
+      'right-align',
+      'top-align',
+      'bottom-align',
+      'center-horizontal',
+      'center-vertical',
+      'arrange-row',
+      'arrange-column',
+      'arrange-grid',
+      'distribute-horizontal',
+      'distribute-vertical',
+      'stretch-horizontal',
+      'stretch-vertical',
+    ] as const
+
+    for (const name of names) {
+      const markup = getCanvasIconMarkup(name)
+
+      expect(markup, name).toContain('viewBox="0 0 24 24"')
+      expect(markup, name).toContain('stroke-width="1.7"')
+      expect(markup, name).toContain('stroke-linecap="round"')
+      expect(markup, name).toContain('stroke-linejoin="round"')
+      expect(markup, name).not.toContain('viewBox="0 0 48 48"')
+    }
+  })
+
+  it('uses the matching axis for horizontal and vertical centering', () => {
+    expect(getCanvasIconMarkup('center-horizontal')).toContain('d="M12 3v18"')
+    expect(getCanvasIconMarkup('center-vertical')).toContain('d="M3 12h18"')
+  })
+
+  it('preserves intentional filled accents in compact toolbar icons', () => {
+    const hardened = hardenStrokeOnlySvgFill(getCanvasIconMarkup('ai-search'))
+
+    expect(hardened).toContain('fill="currentColor" stroke="none"')
+  })
 })
