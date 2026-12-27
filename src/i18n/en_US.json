@@ -414,11 +414,5 @@
   "aiSearchDialogCancel": "Cancel",
   "canvasFileNotFound": "Canvas file not found",
   "cannotOpenExternalCanvasFile": "Cannot open canvas file outside the workspace",
-  "canvasEmbedLock": "Lock preview",
-  "canvasEmbedUnlock": "Unlock preview",
-  "canvasEmbedZoomIn": "Zoom in",
-  "canvasEmbedZoomOut": "Zoom out",
-  "canvasEmbedZoomReset": "Reset zoom",
-  "canvasEmbedFullscreen": "Fullscreen preview",
   "canvasEmbedEdit": "Edit Canvas"
 }
