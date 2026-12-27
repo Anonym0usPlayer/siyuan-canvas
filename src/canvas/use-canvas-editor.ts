@@ -223,9 +223,6 @@ export function useCanvasEditor(
   const suggestedFilename = ref(bootstrap.title || t("untitledCanvas"))
   const floatLayerActive = ref(false)
   const bottomToolbarVisible = ref(false)
-  const createEdgeDialog = reactive({
-    visible: false,
-  })
   const filePickerDialog = reactive({
     groups: {
       blocks: [] as CanvasFilePickerOption[],
@@ -271,13 +268,6 @@ export function useCanvasEditor(
     toY: 0,
     visible: false,
   })
-  const newEdgeFromSide = ref<CanvasSide>("right")
-  const newEdgeLabel = ref("")
-  const newEdgeSourceId = ref("")
-  const newEdgeSourceQuery = ref("")
-  const newEdgeTargetId = ref("")
-  const newEdgeTargetQuery = ref("")
-  const newEdgeToSide = ref<CanvasSide>("left")
   const inspectorExpanded = ref(true)
   const editingEdgeLabelId = ref("")
   const edgeLabelDraft = ref("")
@@ -348,15 +338,6 @@ export function useCanvasEditor(
   )
   const selectionBounds = computed<CanvasBounds | null>(() =>
     getCanvasSelectionBounds(state.document, state.selectedNodeIds),
-  )
-  const edgeTargets = computed(() =>
-    filterEdgeNodeOptions(
-      state.document.nodes.filter((node) => node.id !== newEdgeSourceId.value),
-      newEdgeTargetQuery.value,
-    ),
-  )
-  const edgeSources = computed(() =>
-    filterEdgeNodeOptions(state.document.nodes, newEdgeSourceQuery.value),
   )
   const board = computed(() => createCanvasBoardMetrics(state.document.nodes))
   const canDelete = computed(() => Boolean(state.selectedNodeIds.length || selectedEdge.value))
@@ -455,18 +436,6 @@ export function useCanvasEditor(
   function getReactivePluginSettings(): CanvasPluginSettings {
     void settingsVersion.value
     return getPluginSettings()
-  }
-
-  function filterEdgeNodeOptions(nodes: CanvasNode[], query: string) {
-    const normalizedQuery = query.trim().toLowerCase()
-    if (!normalizedQuery) {
-      return nodes
-    }
-
-    return nodes.filter((node) => {
-      const title = getNodeTitle(node).toLowerCase()
-      return title.includes(normalizedQuery) || node.id.toLowerCase().includes(normalizedQuery)
-    })
   }
 
   function refreshRecentFiles() {
@@ -1103,29 +1072,22 @@ export function useCanvasEditor(
     addNode,
     addNodeAtPosition,
     applyEdgeColor,
-    applySelectedNodeAsEdgeSource,
     applySelectionColor,
     applySelectionLayout,
     cancelEdgeLabelEditing,
     centerEdgeInViewport,
     centerSelectionInViewport,
     focusNodeById,
-    closeCreateEdgeDialog,
-    createEdgeFromSelection,
     createMindMapChildNode,
     createMindMapSiblingNode,
     createGroupFromSelection,
     deleteSelection,
     getRenderedMarkdown,
     isRelayouting,
-    openCreateEdgeDialog,
     relayoutConnectedNodes,
     selectEdge,
     selectNode,
-    setNewEdgeSourceId,
-    setNewEdgeTargetId,
     startEdgeLabelEditing,
-    submitCreateEdgeDialog,
     submitEdgeLabelEditing,
     toggleEdgePopover,
     toggleSelectionPopover,
@@ -1173,17 +1135,6 @@ export function useCanvasEditor(
       selectionBounds,
       selectionToolbarPopover,
     },
-    createEdgeForm: {
-      dialog: createEdgeDialog,
-      fromSide: newEdgeFromSide,
-      label: newEdgeLabel,
-      sourceId: newEdgeSourceId,
-      sourceQuery: newEdgeSourceQuery,
-      targetId: newEdgeTargetId,
-      targetQuery: newEdgeTargetQuery,
-      toSide: newEdgeToSide,
-    },
-    activateCanvasSurface,
     fileFieldRefresh: refreshFileNodeMetadata,
     getSettings: getPluginSettings,
     presentationActive: computed(() => presentation.isActive),
@@ -1331,7 +1282,6 @@ export function useCanvasEditor(
   const { handleKeydown } = createCanvasEditorKeyboardHandler({
     canDelete: () => canDelete.value,
     cancelEdgeLabelEditing,
-    closeCreateEdgeDialog,
     closeEdgePopover,
     closeFilePickerDialog,
     closeFloatLayer,
@@ -1343,8 +1293,7 @@ export function useCanvasEditor(
     getEdgeToolbarPopover: () => edgeToolbarPopover.value,
     getEditingEdgeLabelId: () => editingEdgeLabelId.value,
     getSelectionToolbarPopover: () => selectionToolbarPopover.value,
-    hasBlockingOverlay: () => externalModalOverlayOpen.value || createEdgeDialog.visible || filePickerDialog.visible,
-    hasCreateEdgeDialog: () => createEdgeDialog.visible,
+    hasBlockingOverlay: () => externalModalOverlayOpen.value || filePickerDialog.visible,
     hasFilePickerDialog: () => filePickerDialog.visible,
     hasFloatLayer: () => floatLayerActive.value,
     hasSelectedNodes: () => state.selectedNodeIds.length > 0,
@@ -1504,7 +1453,6 @@ export function useCanvasEditor(
     () => `${state.selectedEdgeId}|${state.selectedNodeIds.join(",")}`,
     () => {
       syncCanvasEditorSelectionUi({
-        applySelectedNodeAsEdgeSource,
         cancelEdgeLabelEditing,
         clearEdgeReconnectDraft,
         clearSelectionBox,
@@ -1535,11 +1483,9 @@ export function useCanvasEditor(
       centerEdgeInViewport,
       centerSelectionInViewport,
       focusNodeById,
-      closeCreateEdgeDialog,
       closeEdgePopover,
       closeSelectionPopover,
       createGroupFromSelection,
-      createEdgeDialog,
       filePickerDialog,
       displayNodes,
       nodeMap,
@@ -1562,10 +1508,8 @@ export function useCanvasEditor(
       edgeLabelDraft,
       edgeLabelEditorPosition,
       edgeReconnectDraft,
-      edgeSources,
       edgeToolbar,
       edgeToolbarPopover,
-      edgeTargets,
       editingEdgeLabelId,
       exportCanvas,
       exportCanvasPng,
@@ -1586,14 +1530,6 @@ export function useCanvasEditor(
       isConnectionTarget,
       isRelayouting,
       newCanvas,
-      newEdgeFromSide,
-      newEdgeLabel,
-      newEdgeSourceId,
-      newEdgeSourceQuery,
-      newEdgeTargetId,
-      newEdgeTargetQuery,
-      newEdgeToSide,
-      openCreateEdgeDialog,
       openFilePickerDialog,
       openPath,
       openRecentFile,
@@ -1617,10 +1553,7 @@ export function useCanvasEditor(
       startPan,
       startResize,
       state,
-      submitCreateEdgeDialog,
       suggestedFilename,
-      setNewEdgeSourceId,
-      setNewEdgeTargetId,
       triggerImport,
       toggleInspectorSection,
       updateFilePickerQuery,
@@ -1661,7 +1594,6 @@ export function useCanvasEditor(
       inspectorSectionState,
       addNode,
       addNodeAtPosition,
-      createEdgeFromSelection,
       deleteSelection,
       activateNode,
       openDocumentAtBlock,

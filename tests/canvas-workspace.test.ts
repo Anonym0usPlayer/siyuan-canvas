@@ -91,13 +91,9 @@ function createEditorMock(node = createTextNode()) {
     canRefreshSelectedSiyuanNode: false,
     centerSelectionInViewport: vi.fn(),
     centerEdgeInViewport: vi.fn(),
-    closeCreateEdgeDialog: vi.fn(),
     closeFilePickerDialog: vi.fn(),
     closeSelectionPopover: vi.fn(),
     closeEdgePopover: vi.fn(),
-    createEdgeDialog: {
-      visible: false,
-    },
     filePickerDialog: {
       groups: {
         blocks: [],
@@ -109,7 +105,6 @@ function createEditorMock(node = createTextNode()) {
       visible: false,
     },
     createGroupFromSelection: vi.fn(),
-    createEdgeFromSelection: vi.fn(),
     connectionDraft: {
       toX: 0,
       toY: 0,
@@ -137,8 +132,6 @@ function createEditorMock(node = createTextNode()) {
       y: 0,
     },
     edgeToolbarPopover: "closed",
-    edgeTargets: [],
-    edgeSources: [node],
     exportCanvas: vi.fn(),
     exportCanvasPng: vi.fn(),
     fileInputRef: ref<HTMLInputElement>(),
@@ -183,14 +176,6 @@ function createEditorMock(node = createTextNode()) {
     },
     loadConflictVersion: vi.fn(),
     newCanvas: vi.fn(),
-    newEdgeFromSide: "right",
-    newEdgeLabel: "",
-    newEdgeSourceId: node.id,
-    newEdgeSourceQuery: "",
-    newEdgeTargetId: "",
-    newEdgeTargetQuery: "",
-    newEdgeToSide: "left",
-    openCreateEdgeDialog: vi.fn(),
     openFilePickerDialog: vi.fn(),
     openRecentFile: vi.fn(),
     openPath: vi.fn(),
@@ -255,11 +240,8 @@ function createEditorMock(node = createTextNode()) {
       selectedNodeIds: [],
     },
     suggestedFilename: "Untitled.canvas",
-    submitCreateEdgeDialog: vi.fn(),
     submitEdgeLabelEditing: vi.fn(),
     cancelEdgeLabelEditing: vi.fn(),
-    setNewEdgeSourceId: vi.fn(),
-    setNewEdgeTargetId: vi.fn(),
     toggleInspector: vi.fn(),
     toggleInspectorSection: vi.fn(),
     toggleEdgePopover: vi.fn(),
@@ -1369,23 +1351,6 @@ describe("CanvasWorkspace", () => {
     expect(currentEditor.handleStageWheel).toHaveBeenCalledTimes(1)
   })
 
-  it("opens the create-edge dialog from the bottom toolbar", async () => {
-    currentEditor = createEditorMock()
-    currentEditor.bottomToolbarVisible = true
-
-    const wrapper = mount(CanvasWorkspace, {
-      props: {
-        bootstrap: {},
-        plugin: createPluginMock(),
-        setTitle: vi.fn(),
-      },
-    })
-
-    await wrapper.find("[data-testid='bottom-toolbar-connect']").trigger("click")
-
-    expect(currentEditor.openCreateEdgeDialog).toHaveBeenCalledTimes(1)
-  })
-
   it("opens the file picker from the bottom toolbar file button", async () => {
     currentEditor = createEditorMock()
     currentEditor.bottomToolbarVisible = true
@@ -1919,35 +1884,6 @@ describe("CanvasWorkspace", () => {
     }
   })
 
-  it("renders the create-edge dialog when requested", () => {
-    currentEditor = createEditorMock()
-    currentEditor.createEdgeDialog.visible = true
-    const sourceNode = createTextNode({ id: "source-1", text: "#### 为说而听" })
-    const targetNode = createTextNode({ id: "target-1", text: "关系——情况这么复杂，任务这么困难，我们应该如何应对？" })
-    currentEditor.state.document.nodes = [sourceNode, targetNode]
-    currentEditor.displayNodes = [sourceNode, targetNode]
-    currentEditor.edgeSources = [sourceNode]
-    currentEditor.edgeTargets = [targetNode]
-    currentEditor.newEdgeSourceId = "source-1"
-    currentEditor.newEdgeTargetId = "target-1"
-
-    const wrapper = mount(CanvasWorkspace, {
-      props: {
-        bootstrap: {},
-        plugin: createPluginMock({ showCanvasThumbnails: true }),
-        setTitle: vi.fn(),
-      },
-    })
-
-    expect(wrapper.find("[data-testid='create-edge-dialog']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='create-edge-source-trigger']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='create-edge-target-trigger']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='create-edge-source-query']").exists()).toBe(false)
-    expect(wrapper.find("[data-testid='create-edge-target-query']").exists()).toBe(false)
-    expect(wrapper.find("[data-testid='create-edge-source-trigger']").text()).toContain("#### 为说而听")
-    expect(wrapper.find("[data-testid='create-edge-target-trigger']").text()).toContain("关系——情况这么复杂")
-  })
-
   it("allows the dock document area to scroll when the tree exceeds the viewport", () => {
     const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
     const dockStylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/CanvasDock.vue"), "utf-8").replace(/\r\n/g, "\n")
@@ -2036,31 +1972,6 @@ describe("CanvasWorkspace", () => {
     expect(toolbarBlock).toContain("height: 34px;")
     expect(toolbarBlock).toContain("background: transparent;")
     expect(toolbarBlock).not.toContain("transform: translateY(-1px);")
-  })
-
-  it("opens the embedded source search field inside the dropdown panel", async () => {
-    currentEditor = createEditorMock()
-    currentEditor.createEdgeDialog.visible = true
-    const firstSource = createTextNode({ id: "source-1", text: "#### 为说而听" })
-    const secondSource = createTextNode({ id: "source-2", text: "Another node" })
-    currentEditor.state.document.nodes = [firstSource, secondSource]
-    currentEditor.displayNodes = [firstSource, secondSource]
-    currentEditor.edgeSources = [firstSource, secondSource]
-    currentEditor.newEdgeSourceId = "source-1"
-
-    const wrapper = mount(CanvasWorkspace, {
-      props: {
-        bootstrap: {},
-        plugin: createPluginMock(),
-        setTitle: vi.fn(),
-      },
-    })
-
-    await wrapper.find("[data-testid='create-edge-source-trigger']").trigger("click")
-
-    expect(wrapper.find("[data-testid='create-edge-source-query']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='create-edge-source-options']").exists()).toBe(true)
-    expect(wrapper.findAll("[data-testid='create-edge-source-option']")).toHaveLength(2)
   })
 
   it("renders a single-selection floating toolbar with edit and no create-group action", async () => {

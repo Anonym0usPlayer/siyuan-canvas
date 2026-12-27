@@ -1528,27 +1528,6 @@ Only an intro.`,
     wrapper.unmount()
   })
 
-  it("opens the create-edge dialog only when exactly one node is selected", async () => {
-    const { editor, wrapper } = await mountEditor()
-
-    editor.openCreateEdgeDialog()
-    await flushEditor()
-
-    expect(showMessage).toHaveBeenCalled()
-    expect(editor.createEdgeDialog.visible).toBe(false)
-
-    editor.addNode("text")
-    await flushEditor()
-
-    editor.openCreateEdgeDialog()
-    await flushEditor()
-
-    expect(editor.createEdgeDialog.visible).toBe(true)
-    expect(editor.newEdgeSourceId).toBe(editor.state.selectedNodeId)
-
-    wrapper.unmount()
-  })
-
   it("creates a mind-map child node with Tab and keeps focus on the current node", async () => {
     const currentNode = {
       height: 100,
@@ -1708,69 +1687,6 @@ Only an intro.`,
     })
     expect(editor.state.selectedNodeId).toBe("current")
     expect(editor.state.selectedNodeIds).toEqual(["current"])
-
-    wrapper.unmount()
-  })
-
-  it("filters create-edge source and target node options by keyword and excludes self-connections", async () => {
-    const { editor, wrapper } = await mountEditor()
-
-    editor.addNode("text")
-    await flushEditor()
-    const firstNodeId = editor.state.selectedNodeId
-    editor.updateTextNodeContent(firstNodeId, "Alpha source")
-    await flushEditor()
-
-    editor.addNode("text")
-    await flushEditor()
-    const secondNodeId = editor.state.selectedNodeId
-    editor.updateTextNodeContent(secondNodeId, "Beta target")
-    await flushEditor()
-
-    editor.selectNode(firstNodeId)
-    await flushEditor()
-    editor.openCreateEdgeDialog()
-    await flushEditor()
-
-    expect(editor.newEdgeSourceId).toBe(firstNodeId)
-    expect(editor.edgeTargets.map((node: any) => node.id)).toEqual([secondNodeId])
-
-    editor.newEdgeSourceQuery = "beta"
-    await flushEditor()
-
-    expect(editor.edgeSources.map((node: any) => node.id)).toEqual([secondNodeId])
-
-    editor.newEdgeTargetQuery = "beta"
-    await flushEditor()
-
-    expect(editor.edgeTargets.map((node: any) => node.id)).toEqual([secondNodeId])
-
-    editor.newEdgeTargetQuery = "alpha"
-    await flushEditor()
-
-    expect(editor.edgeTargets).toEqual([])
-
-    wrapper.unmount()
-  })
-
-  it("blocks create-edge submission when source and target point to the same node", async () => {
-    const { editor, wrapper } = await mountEditor()
-
-    editor.addNode("text")
-    await flushEditor()
-
-    const nodeId = editor.state.selectedNodeId
-    editor.openCreateEdgeDialog()
-    await flushEditor()
-
-    editor.newEdgeSourceId = nodeId
-    editor.newEdgeTargetId = nodeId
-    editor.submitCreateEdgeDialog()
-    await flushEditor()
-
-    expect(editor.state.document.edges).toEqual([])
-    expect(showMessage).toHaveBeenCalled()
-    expect(editor.createEdgeDialog.visible).toBe(true)
 
     wrapper.unmount()
   })
@@ -2440,4 +2356,3 @@ Only an intro.`,
     wrapper.unmount()
   })
 })
-

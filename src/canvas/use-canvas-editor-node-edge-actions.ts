@@ -69,27 +69,12 @@ export interface CanvasEditorSelectionUIState {
   selectionBounds?: ComputedRef<CanvasBounds | null>
 }
 
-export interface CanvasEditorCreateEdgeFormState {
-  dialog?: {
-    visible: boolean
-  }
-  fromSide?: Ref<CanvasSide>
-  label?: Ref<string>
-  sourceId?: Ref<string>
-  sourceQuery?: Ref<string>
-  targetId?: Ref<string>
-  targetQuery?: Ref<string>
-  toSide?: Ref<CanvasSide>
-}
-
 export interface CanvasEditorNodeEdgeActionsOptions {
   state: CanvasEditorState
   commitDocument: (document: CanvasDocument, options?: { coalesceKey?: string, coalesceMs?: number }) => void
   t: CanvasI18nTranslator
   geometry?: CanvasEditorGeometryState
   selectionUI?: CanvasEditorSelectionUIState
-  createEdgeForm?: CanvasEditorCreateEdgeFormState
-  activateCanvasSurface?: () => void
   fileFieldRefresh?: (nodeIds?: string[]) => Promise<void>
   getSettings?: () => CanvasPluginSettings
   presentationActive?: Ref<boolean>
@@ -104,19 +89,9 @@ export interface CanvasEditorNodeEdgeActionsOptions {
   stageRef?: Ref<HTMLElement | undefined>
   closeEdgePopover?: () => void
   closeSelectionPopover?: () => void
-  createEdgeDialog?: {
-    visible: boolean
-  }
   edgeLabelDraft?: Ref<string>
   editingEdgeLabelId?: Ref<string>
   edgeToolbarPopover?: Ref<'closed' | 'color' | 'direction'>
-  newEdgeFromSide?: Ref<CanvasSide>
-  newEdgeLabel?: Ref<string>
-  newEdgeSourceId?: Ref<string>
-  newEdgeSourceQuery?: Ref<string>
-  newEdgeTargetId?: Ref<string>
-  newEdgeTargetQuery?: Ref<string>
-  newEdgeToSide?: Ref<CanvasSide>
   selectedEdge?: ComputedRef<CanvasEdge | undefined>
   selectedEdgeAnchors?: ComputedRef<{
     from: { x: number, y: number }
@@ -147,22 +122,10 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     selectionToolbarPopover: options.selectionToolbarPopover,
   }
 
-  const createEdgeForm: CanvasEditorCreateEdgeFormState = options.createEdgeForm ?? {
-    dialog: options.createEdgeDialog,
-    fromSide: options.newEdgeFromSide,
-    label: options.newEdgeLabel,
-    sourceId: options.newEdgeSourceId,
-    sourceQuery: options.newEdgeSourceQuery,
-    targetId: options.newEdgeTargetId,
-    targetQuery: options.newEdgeTargetQuery,
-    toSide: options.newEdgeToSide,
-  }
-
   const {
     state,
     commitDocument,
     t,
-    activateCanvasSurface = () => {},
     fileFieldRefresh = async () => {},
     getSettings,
     presentationActive,
@@ -181,15 +144,6 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
   const selectedEdgeAnchors = selectionUI.selectedEdgeAnchors ?? computed(() => null)
   const selectedNode = selectionUI.selectedNode ?? computed(() => null)
   const selectionBounds = selectionUI.selectionBounds ?? computed(() => null)
-
-  const createEdgeDialog = createEdgeForm.dialog ?? { visible: false }
-  const newEdgeFromSide = createEdgeForm.fromSide ?? ref<CanvasSide>('right')
-  const newEdgeLabel = createEdgeForm.label ?? ref('')
-  const newEdgeSourceId = createEdgeForm.sourceId ?? ref('')
-  const newEdgeSourceQuery = createEdgeForm.sourceQuery ?? ref('')
-  const newEdgeTargetId = createEdgeForm.targetId ?? ref('')
-  const newEdgeTargetQuery = createEdgeForm.targetQuery ?? ref('')
-  const newEdgeToSide = createEdgeForm.toSide ?? ref<CanvasSide>('left')
 
   function selectNode(nodeId?: string, event?: MouseEvent) {
     state.selectNode(nodeId, {
@@ -869,79 +823,6 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     })
   }
 
-  function setNewEdgeSourceId(nodeId: string) {
-    newEdgeSourceId.value = nodeId
-
-    if (newEdgeTargetId.value === nodeId) {
-      newEdgeTargetId.value = ''
-    }
-  }
-
-  function setNewEdgeTargetId(nodeId: string) {
-    newEdgeTargetId.value = nodeId
-  }
-
-  function resetEdgeNodeQueries() {
-    newEdgeSourceQuery.value = ''
-    newEdgeTargetQuery.value = ''
-  }
-
-  function applySelectedNodeAsEdgeSource() {
-    if (state.selectedNodeIds.length === 1 && selectedNode.value) {
-      setNewEdgeSourceId(selectedNode.value.id)
-      resetEdgeNodeQueries()
-      return
-    }
-
-    newEdgeSourceId.value = ''
-    resetEdgeNodeQueries()
-  }
-
-  function createEdgeFromSelection() {
-    if (!newEdgeSourceId.value || !newEdgeTargetId.value) {
-      showMessage(t('messageSelectTargetNodeFirst'), 2500, 'error')
-      return
-    }
-
-    if (newEdgeSourceId.value === newEdgeTargetId.value) {
-      showMessage(t('messageCannotConnectNodeToSelf'), 2500, 'error')
-      return
-    }
-
-    const edge = createCanvasEdge(newEdgeSourceId.value, newEdgeTargetId.value)
-    edge.label = newEdgeLabel.value || undefined
-    edge.fromSide = newEdgeFromSide.value
-    edge.toSide = newEdgeToSide.value
-    commitDocument(upsertCanvasEdge(state.document, edge))
-    state.selectEdge(edge.id)
-    newEdgeLabel.value = ''
-    newEdgeTargetId.value = ''
-    resetEdgeNodeQueries()
-  }
-
-  function openCreateEdgeDialog() {
-    if (state.selectedNodeIds.length !== 1 || !selectedNode.value) {
-      showMessage(t('messageSelectSingleSourceNodeFirst'), 2500, 'info')
-      return
-    }
-
-    applySelectedNodeAsEdgeSource()
-    activateCanvasSurface()
-    createEdgeDialog.visible = true
-  }
-
-  function closeCreateEdgeDialog() {
-    createEdgeDialog.visible = false
-  }
-
-  function submitCreateEdgeDialog() {
-    const previousSelectedEdgeId = state.selectedEdgeId
-    createEdgeFromSelection()
-    if (state.selectedEdgeId && state.selectedEdgeId !== previousSelectedEdgeId) {
-      closeCreateEdgeDialog()
-    }
-  }
-
   function zoomIn() {
     const stage = stageRef.value
     if (!stage) {
@@ -1219,7 +1100,6 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     addNode,
     addNodeAtPosition,
     applyEdgeColor,
-    applySelectedNodeAsEdgeSource,
     applySelectionColor,
     applySelectionLayout,
     cancelEdgeLabelEditing,
@@ -1228,8 +1108,6 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     focusNodeById,
     convertTextToLink,
     convertLinkToText,
-    closeCreateEdgeDialog,
-    createEdgeFromSelection,
     createGroupFromSelection,
     createMindMapChildNode,
     createMindMapSiblingNode,
@@ -1237,14 +1115,10 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     editingEdgeLabelId,
     getRenderedMarkdown,
     isRelayouting,
-    openCreateEdgeDialog,
     relayoutConnectedNodes: relayoutConnectedNodesAction,
     selectEdge,
     selectNode,
-    setNewEdgeSourceId,
-    setNewEdgeTargetId,
     startEdgeLabelEditing,
-    submitCreateEdgeDialog,
     submitEdgeLabelEditing,
     toggleEdgePopover,
     toggleSelectionPopover,

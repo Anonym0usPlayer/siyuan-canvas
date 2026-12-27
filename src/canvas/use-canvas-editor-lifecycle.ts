@@ -28,7 +28,6 @@ interface InitializeCanvasEditorOptions {
 }
 
 interface SyncCanvasEditorSelectionUiOptions {
-  applySelectedNodeAsEdgeSource: () => void
   cancelEdgeLabelEditing: () => void
   clearEdgeReconnectDraft: () => void
   clearSelectionBox: () => void
@@ -86,7 +85,6 @@ export async function initializeCanvasEditor(options: InitializeCanvasEditorOpti
 
 export function syncCanvasEditorSelectionUi(options: SyncCanvasEditorSelectionUiOptions) {
   const {
-    applySelectedNodeAsEdgeSource,
     cancelEdgeLabelEditing,
     clearEdgeReconnectDraft,
     clearSelectionBox,
@@ -96,7 +94,6 @@ export function syncCanvasEditorSelectionUi(options: SyncCanvasEditorSelectionUi
     state,
   } = options
 
-  applySelectedNodeAsEdgeSource()
   closeSelectionPopover()
   closeEdgePopover()
   cancelEdgeLabelEditing()

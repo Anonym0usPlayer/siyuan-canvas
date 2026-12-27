@@ -1,7 +1,6 @@
 interface CanvasEditorKeyboardHandlerOptions {
   canDelete: () => boolean
   cancelEdgeLabelEditing: () => void
-  closeCreateEdgeDialog?: () => void
   closeEdgePopover: () => void
   closeFilePickerDialog?: () => void
   closeFloatLayer?: () => void
@@ -14,7 +13,6 @@ interface CanvasEditorKeyboardHandlerOptions {
   getEditingEdgeLabelId: () => string
   getSelectionToolbarPopover: () => 'closed' | 'color' | 'layout' | 'sprout'
   hasBlockingOverlay?: () => boolean
-  hasCreateEdgeDialog?: () => boolean
   hasFilePickerDialog?: () => boolean
   hasFloatLayer?: () => boolean
   hasSelectedNodes?: () => boolean
@@ -46,7 +44,6 @@ export function createCanvasEditorKeyboardHandler(options: CanvasEditorKeyboardH
   const {
     canDelete,
     cancelEdgeLabelEditing,
-    closeCreateEdgeDialog,
     closeEdgePopover,
     closeFilePickerDialog,
     closeFloatLayer,
@@ -59,7 +56,6 @@ export function createCanvasEditorKeyboardHandler(options: CanvasEditorKeyboardH
     getEditingEdgeLabelId,
     getSelectionToolbarPopover,
     hasBlockingOverlay,
-    hasCreateEdgeDialog,
     hasFilePickerDialog,
     hasFloatLayer,
     hasSelectedNodes,
@@ -86,11 +82,6 @@ export function createCanvasEditorKeyboardHandler(options: CanvasEditorKeyboardH
     }
 
     if (event.key === 'Escape') {
-      if (hasCreateEdgeDialog?.()) {
-        closeCreateEdgeDialog?.()
-        return
-      }
-
       if (hasFilePickerDialog?.()) {
         closeFilePickerDialog?.()
         return

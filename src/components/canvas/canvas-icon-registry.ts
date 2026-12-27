@@ -24,7 +24,6 @@ export type CanvasIconName =
   | 'refresh'
   | 'text'
   | 'file'
-  | 'connect'
   | 'convert'
   | 'convert-to-text'
   | 'copy'
@@ -84,7 +83,6 @@ export const CANVAS_ICON_MARKUP: Record<CanvasIconName, string> = {
   'center-horizontal': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2 2.5"/><rect x="4" y="6.5" width="16" height="4" rx="1.2"/><rect x="7" y="13.5" width="10" height="4" rx="1.2"/></svg>`,
   'center-vertical': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18" stroke-dasharray="2 2.5"/><rect x="6.5" y="4" width="4" height="16" rx="1.2"/><rect x="13.5" y="7" width="4" height="10" rx="1.2"/></svg>`,
   color: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.4-1.3-.3-.4-.4-.8-.4-1.2 0-1 .8-1.8 1.8-1.8h2.1A4.1 4.1 0 0 0 21 10.9C21 6.5 17 3 12 3Z"/><circle cx="7.8" cy="11.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="7.3" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7.2" r="1" fill="currentColor" stroke="none"/><circle cx="17.2" cy="10.4" r="1" fill="currentColor" stroke="none"/></svg>`,
-  connect: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="12" r="2.5" stroke="currentColor" stroke-width="1.7"/><circle cx="19" cy="12" r="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 12h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   convert: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M8 13h6"/><path d="m11.5 10.5 2.5 2.5-2.5 2.5"/></svg>`,
   'convert-to-text': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M8 8.5h8M12 8.5V16"/></svg>`,
   copy: `<svg width="1em" height="1em" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="16" y="14" width="24" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M10 34H8C6.89543 34 6 33.1046 6 32V8C6 6.89543 6.89543 6 8 6H30C31.1046 6 32 6.89543 32 8V10" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,

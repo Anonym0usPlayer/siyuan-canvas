@@ -407,34 +407,29 @@ describe('canvas editor keyboard handler', () => {
     expect(selectEdge).not.toHaveBeenCalled()
   })
 
-  it('closes createEdgeDialog and filePickerDialog before floatLayer or selection on Escape', () => {
-    const closeCreateEdgeDialog = vi.fn()
+  it('closes filePickerDialog before floatLayer or selection on Escape', () => {
     const closeFilePickerDialog = vi.fn()
     const closeFloatLayer = vi.fn()
     const selectNode = vi.fn()
 
-    let createEdgeOpen = true
     let filePickerOpen = true
     const handler = createCanvasEditorKeyboardHandler({
       ...createBaseHandlerOptions(),
-      closeCreateEdgeDialog,
       closeFilePickerDialog,
       closeFloatLayer,
-      hasCreateEdgeDialog: () => createEdgeOpen,
       hasFilePickerDialog: () => filePickerOpen,
       hasFloatLayer: () => true,
       selectNode,
     })
 
     handler.handleKeydown(createKeyboardEvent('Escape'))
-    expect(closeCreateEdgeDialog).toHaveBeenCalledTimes(1)
-    expect(closeFilePickerDialog).not.toHaveBeenCalled()
-    expect(closeFloatLayer).not.toHaveBeenCalled()
-
-    createEdgeOpen = false
-    handler.handleKeydown(createKeyboardEvent('Escape'))
     expect(closeFilePickerDialog).toHaveBeenCalledTimes(1)
     expect(closeFloatLayer).not.toHaveBeenCalled()
+
+    filePickerOpen = false
+    handler.handleKeydown(createKeyboardEvent('Escape'))
+    expect(closeFilePickerDialog).toHaveBeenCalledTimes(1)
+    expect(closeFloatLayer).toHaveBeenCalledTimes(1)
     expect(selectNode).not.toHaveBeenCalled()
   })
 

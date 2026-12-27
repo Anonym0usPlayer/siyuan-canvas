@@ -1035,20 +1035,6 @@
           </button>
           <button
             class="bottom-toolbar__button"
-            data-testid="bottom-toolbar-connect"
-            :aria-label="t('bottomToolbarConnect')"
-            :data-tooltip="t('bottomToolbarConnect')"
-            type="button"
-            @click.stop="editor.openCreateEdgeDialog"
-          >
-            <CanvasIcon
-              class="bottom-toolbar__icon"
-              name="connect"
-              :size="20"
-            />
-          </button>
-          <button
-            class="bottom-toolbar__button"
             data-testid="bottom-toolbar-group"
             :aria-label="t('bottomToolbarGroup')"
             :data-tooltip="t('bottomToolbarGroup')"
@@ -1623,13 +1609,6 @@
 
     </div>
 
-    <CanvasCreateEdgeDialog
-      v-if="editor.createEdgeDialog.visible"
-      :editor="editor"
-      :get-side-label="getSideLabel"
-      :t="t"
-    />
-
     <CanvasCommandPalette
       :open="commandPaletteOpen"
       :editor="editor"
@@ -1691,7 +1670,6 @@ import {
   SELECTION_LAYOUT_ICON_NAMES,
   createSelectionToolbarTooltips,
 } from "@/components/canvas/canvas-selection-toolbar-icon"
-import CanvasCreateEdgeDialog from "@/components/canvas/CanvasCreateEdgeDialog.vue"
 import CanvasCommandPalette from "@/components/canvas/CanvasCommandPalette.vue"
 import { openHelpDialog } from "@/canvas/help-dialog"
 import CanvasFileCard from "@/components/canvas/CanvasFileCard.vue"
@@ -2535,13 +2513,6 @@ function handleGlobalKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (editor.createEdgeDialog.visible) {
-    event.preventDefault()
-    event.stopPropagation()
-    editor.closeCreateEdgeDialog()
-    return
-  }
-
   if (editor.filePickerDialog.visible) {
     event.preventDefault()
     event.stopPropagation()
@@ -2805,21 +2776,6 @@ function showHelpDialog() {
     { key: t("helpShortcutDragAnchor"), action: t("helpActionDragAnchor") },
   ]
   openHelpDialog(t("helpDialogTitle"), shortcuts)
-}
-
-function getSideLabel(side: string): string {
-  switch (side) {
-    case "top":
-      return t("sideTop")
-    case "right":
-      return t("sideRight")
-    case "bottom":
-      return t("sideBottom")
-    case "left":
-      return t("sideLeft")
-    default:
-      return side
-  }
 }
 
 function getSelectionColorStyle(color: string) {
