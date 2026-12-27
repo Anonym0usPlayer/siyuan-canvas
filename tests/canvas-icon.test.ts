@@ -34,6 +34,27 @@ describe('canvas-icon', () => {
     const helpMarkup = getCanvasIconMarkup('help')
 
     expect(textMarkup).not.toBe(helpMarkup)
-    expect(textMarkup).toContain('d="M24 4V40"')
+    expect(textMarkup).toContain('viewBox="0 0 24 24"')
+    expect(textMarkup).toContain('d="M12 4v16"')
+  })
+
+  it('uses compact 24px outline icons for the bottom toolbar', () => {
+    for (const name of ['text', 'file', 'connect', 'group'] as const) {
+      const markup = getCanvasIconMarkup(name)
+
+      expect(markup, name).toContain('viewBox="0 0 24 24"')
+      expect(markup, name).toContain('stroke-width="1.7"')
+      expect(markup, name).not.toContain('viewBox="0 0 48 48"')
+    }
+  })
+
+  it('uses compact 24px outline icons for the right command rail', () => {
+    for (const name of ['search', 'settings', 'zoom-in', 'zoom-out', 'reset-viewport', 'fit-view', 'undo', 'redo', 'help'] as const) {
+      const markup = getCanvasIconMarkup(name)
+
+      expect(markup, name).toContain('viewBox="0 0 24 24"')
+      expect(markup, name).toContain('stroke-width="1.7"')
+      expect(markup, name).not.toContain('viewBox="0 0 48 48"')
+    }
   })
 })

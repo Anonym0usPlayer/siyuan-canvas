@@ -16,7 +16,7 @@ describe("canvas plugin data", () => {
     const data = createDefaultCanvasPluginData()
 
     expect(data.settings.detectExternalChanges).toBe(true)
-    expect(data.settings.recentFilesLimit).toBe(8)
+    expect("recentFilesLimit" in data.settings).toBe(false)
     expect(data.settings.showCanvasThumbnails).toBe(false)
     expect(data.settings.showNodeHeader).toBe(true)
     expect(data.settings.showDragAlignmentGuides).toBe(false)
@@ -39,45 +39,44 @@ describe("canvas plugin data", () => {
   it("deduplicates and caps recent canvas files", () => {
     let data = createDefaultCanvasPluginData()
 
+    for (let index = 1; index <= 10; index++) {
+      data = rememberRecentCanvasFile(data, {
+        openedAt: `2026-04-08T10:${String(index).padStart(2, "0")}:00.000Z`,
+        path: `/data/storage/siyuan-canvas/file-${index}.canvas`,
+        sourceType: "workspace",
+        title: `file-${index}.canvas`,
+      })
+    }
     data = rememberRecentCanvasFile(data, {
-      openedAt: "2026-04-08T10:00:00.000Z",
-      path: "/data/storage/siyuan-canvas/alpha.canvas",
+      openedAt: "2026-04-08T10:11:00.000Z",
+      path: "/data/storage/siyuan-canvas/file-5.canvas",
       sourceType: "workspace",
-      title: "alpha.canvas",
-    })
-    data = rememberRecentCanvasFile(data, {
-      openedAt: "2026-04-08T10:01:00.000Z",
-      path: "C:\\canvas\\beta.canvas",
-      sourceType: "local",
-      title: "beta.canvas",
-    })
-    data = rememberRecentCanvasFile({
-      ...data,
-      settings: {
-        ...data.settings,
-        recentFilesLimit: 2,
-      },
-    }, {
-      openedAt: "2026-04-08T10:02:00.000Z",
-      path: "/data/storage/siyuan-canvas/alpha.canvas",
-      sourceType: "workspace",
-      title: "alpha.canvas",
+      title: "file-5.canvas",
     })
 
-    expect(data.recentFiles).toEqual([
-      {
-        openedAt: "2026-04-08T10:02:00.000Z",
-        path: "/data/storage/siyuan-canvas/alpha.canvas",
-        sourceType: "workspace",
-        title: "alpha.canvas",
-      },
-      {
-        openedAt: "2026-04-08T10:01:00.000Z",
-        path: "C:\\canvas\\beta.canvas",
-        sourceType: "local",
-        title: "beta.canvas",
-      },
+    expect(data.recentFiles).toHaveLength(8)
+    expect(data.recentFiles.map((item) => item.path)).toEqual([
+      "/data/storage/siyuan-canvas/file-5.canvas",
+      "/data/storage/siyuan-canvas/file-10.canvas",
+      "/data/storage/siyuan-canvas/file-9.canvas",
+      "/data/storage/siyuan-canvas/file-8.canvas",
+      "/data/storage/siyuan-canvas/file-7.canvas",
+      "/data/storage/siyuan-canvas/file-6.canvas",
+      "/data/storage/siyuan-canvas/file-4.canvas",
+      "/data/storage/siyuan-canvas/file-3.canvas",
     ])
+  })
+
+  it("ignores the removed recentFilesLimit setting from persisted data", () => {
+    const data = normalizeCanvasPluginData({
+      recentFiles: [],
+      settings: {
+        recentFilesLimit: 2,
+      },
+      version: 1,
+    })
+
+    expect("recentFilesLimit" in data.settings).toBe(false)
   })
 
   it("normalizes missing or invalid persisted inspector UI state", () => {
@@ -201,5 +200,47 @@ describe("presentation settings normalization", () => {
     })
     expect(data.settings.presentationAutoRatio).toBe(true) // default
     expect(data.settings.presentationMaskOpacity).toBe(60) // default
+  })
+})
+
+describe("AI protocol settings normalization", () => {
+  it("defaults to the SiYuan provider protocol", () => {
+    const data = createDefaultCanvasPluginData()
+    expect(data.settings.aiProtocol).toBe("siyuan")
+    expect(data.settings.aiSiyuanProvider).toBe("")
+  })
+
+  it("keeps explicit valid protocols and trims the SiYuan provider", () => {
+    const data = normalizeCanvasPluginData({
+      version: 1,
+      settings: {
+        aiProtocol: "anthropic-messages",
+        aiSiyuanProvider: "  deepseek  ",
+      },
+    })
+    expect(data.settings.aiProtocol).toBe("anthropic-messages")
+    expect(data.settings.aiSiyuanProvider).toBe("deepseek")
+  })
+
+  it("migrates legacy custom API settings to Chat Completions", () => {
+    const data = normalizeCanvasPluginData({
+      version: 1,
+      settings: {
+        aiBaseUrl: "https://example.com/v1",
+        aiApiKey: "sk-test",
+        aiModel: "legacy-model",
+      },
+    })
+    expect(data.settings.aiProtocol).toBe("openai")
+  })
+
+  it("keeps SiYuan protocol when only the legacy provider field is openai", () => {
+    const data = normalizeCanvasPluginData({
+      version: 1,
+      settings: {
+        aiProvider: "openai",
+      },
+    })
+    expect(data.settings.aiProtocol).toBe("siyuan")
   })
 })

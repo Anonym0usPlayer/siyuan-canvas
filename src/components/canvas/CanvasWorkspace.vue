@@ -2,314 +2,167 @@
   <div
     ref="canvasShellRef"
     class="canvas-shell"
-    :class="{ 'canvas-shell--toolbar-collapsed': toolbarCollapsed }"
     data-testid="canvas-shell"
     @dragstart.capture="handleShellCaptureDragStart"
     @dragover.capture="handleShellCaptureDragOver"
   >
-    <header
-      class="canvas-toolbar"
-      data-testid="top-toolbar"
-      @pointerdown.capture="editor.deactivateCanvasSurface"
+    <div
+      class="canvas-command-bar"
+      data-testid="canvas-command-bar"
+      role="toolbar"
+      aria-orientation="vertical"
+      @pointerdown.stop
+      @click.stop
     >
-      <div class="toolbar__group" :aria-label="t('toolbarGroupFile')">
+      <div
+        class="canvas-command-group"
+        data-testid="canvas-command-group-primary"
+      >
         <button
-          class="toolbar__button toolbar__button--icon toolbar__button--primary"
-          data-testid="top-toolbar-new"
-          :aria-label="t('toolbarNew')"
-          :data-tooltip="t('toolbarNew')"
+          class="canvas-command-trigger"
+          data-testid="canvas-command-palette-trigger"
+          :aria-label="t('commandPaletteOpen')"
+          :data-tooltip="t('commandPaletteOpen')"
           type="button"
-          @click="editor.newCanvas"
+          @pointerdown.stop
+          @click.stop="commandPaletteOpen = true"
         >
           <CanvasIcon
-            class="toolbar__icon"
-            name="new"
+            name="search"
+            :size="18"
           />
         </button>
         <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-open"
-          :aria-label="t('toolbarOpen')"
-          :data-tooltip="t('toolbarOpen')"
+          class="canvas-command-trigger"
+          data-testid="canvas-command-settings"
+          :aria-label="t('toolbarSettings')"
+          :data-tooltip="t('toolbarSettings')"
           type="button"
-          @click="editor.triggerImport"
+          @pointerdown.stop
+          @click.stop="editor.openSettings()"
         >
           <CanvasIcon
-            class="toolbar__icon"
-            name="open"
-          />
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon toolbar__button--save"
-          :class="{
-            'toolbar__button--has-badge': editor.state.isDirty || editor.state.conflict,
-            'toolbar__button--saving': editor.isSaving,
-          }"
-          data-testid="top-toolbar-save"
-          :aria-label="editor.isSaving ? t('toolbarSaving') : t('toolbarSaveAs')"
-          :data-tooltip="editor.isSaving ? t('toolbarSaving') : t('toolbarSaveAs')"
-          :disabled="editor.isSaving"
-          type="button"
-          @click="editor.save"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="save"
-          />
-          <span
-            v-if="editor.state.conflict"
-            class="toolbar__button-badge toolbar__button-badge--danger"
-            data-testid="top-toolbar-save-badge-conflict"
-            aria-hidden="true"
-          />
-          <span
-            v-else-if="editor.isSaving"
-            class="toolbar__button-badge toolbar__button-badge--saving"
-            data-testid="top-toolbar-save-badge-saving"
-            aria-hidden="true"
-          />
-          <span
-            v-else-if="editor.state.isDirty"
-            class="toolbar__button-badge toolbar__button-badge--dirty"
-            data-testid="top-toolbar-save-badge-dirty"
-            aria-hidden="true"
-          />
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-export"
-          :aria-label="t('toolbarExport')"
-          :data-tooltip="t('toolbarExport')"
-          type="button"
-          @click="pngExportDialogVisible = true"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="export"
+            name="settings"
+            :size="18"
           />
         </button>
       </div>
-      <span class="toolbar__divider" aria-hidden="true" />
-      <div class="toolbar__group" :aria-label="t('toolbarGroupHistory')">
+      <div
+        class="canvas-command-group"
+        data-testid="canvas-command-group-viewport"
+      >
         <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-undo"
-          :aria-label="t('toolbarUndo')"
-          :data-tooltip="t('toolbarUndo')"
-          :disabled="!editor.canUndo"
+          class="canvas-command-trigger"
+          data-testid="canvas-command-zoom-in"
+          :aria-label="t('toolbarZoomIn')"
+          :data-tooltip="t('toolbarZoomIn')"
           type="button"
-          @click="editor.undo"
+          @pointerdown.stop
+          @click.stop="editor.zoomIn()"
         >
           <CanvasIcon
-            class="toolbar__icon"
+            name="zoom-in"
+            :size="18"
+          />
+        </button>
+        <button
+          class="canvas-command-trigger"
+          data-testid="canvas-command-zoom-actual"
+          :aria-label="t('toolbarZoomActual')"
+          :data-tooltip="t('toolbarZoomActual')"
+          type="button"
+          @pointerdown.stop
+          @click.stop="editor.zoomToActualSize()"
+        >
+          <CanvasIcon
+            name="reset-viewport"
+            :size="18"
+          />
+        </button>
+        <button
+          class="canvas-command-trigger"
+          data-testid="canvas-command-zoom-fit"
+          :aria-label="t('toolbarZoomFit')"
+          :data-tooltip="t('toolbarZoomFit')"
+          type="button"
+          @pointerdown.stop
+          @click.stop="editor.zoomToFit()"
+        >
+          <CanvasIcon
+            name="fit-view"
+            :size="18"
+          />
+        </button>
+        <button
+          class="canvas-command-trigger"
+          data-testid="canvas-command-zoom-out"
+          :aria-label="t('toolbarZoomOut')"
+          :data-tooltip="t('toolbarZoomOut')"
+          type="button"
+          @pointerdown.stop
+          @click.stop="editor.zoomOut()"
+        >
+          <CanvasIcon
+            name="zoom-out"
+            :size="18"
+          />
+        </button>
+      </div>
+      <div
+        class="canvas-command-group"
+        data-testid="canvas-command-group-history"
+      >
+        <button
+          class="canvas-command-trigger"
+          data-testid="canvas-command-undo"
+          :aria-label="t('toolbarUndo')"
+          :data-tooltip="t('toolbarUndo')"
+          type="button"
+          :disabled="editor.readonly || !editor.canUndo"
+          @pointerdown.stop
+          @click.stop="editor.undo()"
+        >
+          <CanvasIcon
             name="undo"
             :size="18"
           />
         </button>
         <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-redo"
+          class="canvas-command-trigger"
+          data-testid="canvas-command-redo"
           :aria-label="t('toolbarRedo')"
           :data-tooltip="t('toolbarRedo')"
-          :disabled="!editor.canRedo"
           type="button"
-          @click="editor.redo"
+          :disabled="editor.readonly || !editor.canRedo"
+          @pointerdown.stop
+          @click.stop="editor.redo()"
         >
           <CanvasIcon
-            class="toolbar__icon"
             name="redo"
             :size="18"
           />
         </button>
       </div>
-      <span class="toolbar__divider" aria-hidden="true" />
-      <div class="toolbar__group" :aria-label="t('toolbarGroupView')">
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-zoom-out"
-          :aria-label="t('toolbarZoomOut')"
-          :data-tooltip="t('toolbarZoomOut')"
-          type="button"
-          @click="editor.zoomOut"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="zoom-out"
-          />
-        </button>
-        <button
-          class="toolbar__stat toolbar__stat--button"
-          data-testid="top-toolbar-scale-value"
-          :aria-label="t('toolbarZoomActual')"
-          :data-tooltip="t('toolbarZoomActual')"
-          type="button"
-          @click="editor.zoomToActualSize"
-        >
-          {{ Math.round(editor.viewport.scale * 100) }}%
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-zoom-in"
-          :aria-label="t('toolbarZoomIn')"
-          :data-tooltip="t('toolbarZoomIn')"
-          type="button"
-          @click="editor.zoomIn"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="zoom-in"
-          />
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-reset-viewport"
-          :aria-label="t('toolbarZoomFit')"
-          :data-tooltip="t('toolbarZoomFit')"
-          type="button"
-          @click="editor.resetViewport"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="reset-viewport"
-          />
-        </button>
-      </div>
-      <span class="toolbar__divider" aria-hidden="true" />
-      <div class="toolbar__group">
-        <button
-          ref="colorThemeButtonRef"
-          class="toolbar__button toolbar__button--icon"
-          :class="{ 'toolbar__button--active': colorThemePopoverOpen }"
-          data-testid="top-toolbar-color-theme"
-          :aria-label="t('toolbarColorTheme')"
-          :data-tooltip="t('toolbarColorTheme')"
-          aria-haspopup="menu"
-          :aria-expanded="colorThemePopoverOpen"
-          type="button"
-          @click="toggleColorThemePopover"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="color"
-          />
-        </button>
-      </div>
-      <div class="toolbar__meta">
-        <span class="toolbar__meta-stats">{{ t("toolbarGraphStats", { nodes: editor.state.document.nodes.length, edges: editor.state.document.edges.length }) }}</span>
-        <span
-          class="toolbar__status"
-          :class="{
-            'toolbar__status--dirty': editor.state.isDirty && !editor.state.conflict,
-            'toolbar__status--saved': !editor.state.isDirty && !editor.state.conflict && !editor.isSaving,
-            'toolbar__status--saving': editor.isSaving,
-            'toolbar__status--conflict': !!editor.state.conflict,
-          }"
-        >
-          <span class="toolbar__status-dot" aria-hidden="true" />
-          {{
-            editor.state.conflict
-              ? t("toolbarConflictState")
-              : editor.isSaving
-                ? t("toolbarSavingState")
-                : editor.state.isDirty
-                  ? t("toolbarUnsavedChanges")
-                  : t("toolbarSaved")
-          }}
-        </span>
-      </div>
-      <span class="toolbar__divider" aria-hidden="true" />
-      <div class="toolbar__group">
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-command-palette"
-          :aria-label="t('commandPaletteOpen')"
-          :data-tooltip="t('commandPaletteOpen')"
-          type="button"
-          @click="commandPaletteOpen = true"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="search"
-          />
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-help"
-          :aria-label="t('helpDialogTitle')"
-          :data-tooltip="t('helpDialogTitle')"
-          type="button"
-          @click="showHelpDialog"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="help"
-          />
-        </button>
-        <button
-          class="toolbar__button toolbar__button--icon"
-          data-testid="top-toolbar-collapse"
-          :aria-label="t('toolbarCollapse')"
-          :data-tooltip="t('toolbarCollapse')"
-          type="button"
-          @click="toolbarCollapsed = true"
-        >
-          <CanvasIcon
-            class="toolbar__icon"
-            name="chevron-left"
-          />
-        </button>
-      </div>
-    </header>
-
-    <div
-      v-if="toolbarCollapsed"
-      class="canvas-toolbar-collapsed-bar"
-      @click="toolbarCollapsed = false"
-    >
-      <button
-        class="collapsed-bar__button"
-        :data-tooltip="t('toolbarExpand')"
-        type="button"
-      >
-        <CanvasIcon
-          name="chevron-right"
-          :size="14"
-        />
-      </button>
-    </div>
-
-    <Teleport to="body">
       <div
-        v-if="colorThemePopoverOpen"
-        class="toolbar__theme-popover"
-        data-testid="toolbar-color-theme-popover"
-        :style="colorThemePopoverStyle"
-        @pointerdown.stop
+        class="canvas-command-group"
+        data-testid="canvas-command-group-help"
       >
         <button
-          v-for="theme in editor.colorThemes"
-          :key="theme.id"
-          class="toolbar__theme-option"
-          :class="{ 'toolbar__theme-option--active': editor.colorThemeId === theme.id }"
-          :data-testid="`color-theme-${theme.id}`"
+          class="canvas-command-trigger"
+          data-testid="canvas-command-help"
+          :aria-label="t('toolbarHelp')"
+          :data-tooltip="t('toolbarHelp')"
           type="button"
-          @click="editor.setColorTheme(theme.id); colorThemePopoverOpen = false"
+          @pointerdown.stop
+          @click.stop="showHelpDialog()"
         >
-          <span class="toolbar__theme-check" aria-hidden="true">
-            {{ editor.colorThemeId === theme.id ? "✓" : "" }}
-          </span>
-          <span class="toolbar__theme-name">{{ t(theme.nameKey) }}</span>
-          <span class="toolbar__theme-preview" aria-hidden="true">
-            <span
-              v-for="colorKey in ['1','2','3','4','5','6'] as const"
-              :key="colorKey"
-              class="toolbar__theme-dot"
-              :style="{ backgroundColor: theme.colors[colorKey] }"
-            />
-          </span>
+          <CanvasIcon
+            name="help"
+            :size="18"
+          />
         </button>
       </div>
-    </Teleport>
+    </div>
 
     <div
       class="workspace workspace--inspector-collapsed"
@@ -322,6 +175,10 @@
           'stage--presentation-mask': editor.presentation.isActive && plugin.getCanvasSettings().presentationStyle === 'mask'
         }"
         :style="{
+          '--canvas-grid-dot-size': `${editor.viewport.scale}px`,
+          '--canvas-grid-offset-x': `${editor.viewport.x}px`,
+          '--canvas-grid-offset-y': `${editor.viewport.y}px`,
+          '--canvas-grid-size': `${20 * editor.viewport.scale}px`,
           '--presentation-mask-opacity': (plugin.getCanvasSettings?.()?.presentationMaskOpacity ?? 60) / 100
         }"
         @pointerdown="handleStagePointerDown"
@@ -1159,6 +1016,7 @@
             <CanvasIcon
               class="bottom-toolbar__icon"
               name="text"
+              :size="20"
             />
           </button>
           <button
@@ -1172,6 +1030,7 @@
             <CanvasIcon
               class="bottom-toolbar__icon"
               name="file"
+              :size="20"
             />
           </button>
           <button
@@ -1185,6 +1044,7 @@
             <CanvasIcon
               class="bottom-toolbar__icon"
               name="connect"
+              :size="20"
             />
           </button>
           <button
@@ -1198,6 +1058,7 @@
             <CanvasIcon
               class="bottom-toolbar__icon"
               name="group"
+              :size="20"
             />
           </button>
         </div>
@@ -1773,6 +1634,8 @@
       :open="commandPaletteOpen"
       :editor="editor"
       :t="t"
+      :export-png="openPngExportDialog"
+      :show-help="showHelpDialog"
       @close="commandPaletteOpen = false"
     />
 
@@ -1864,6 +1727,7 @@ import { getVideoEmbedUrl } from "@/canvas/markdown-preview"
 import { triggerNativeProtyleRender } from "@/canvas/protyle-native-render"
 import { collectUpstreamContext, requestAiSearch } from "@/canvas/ai-search-helper"
 import { openAiSearchPromptDialog } from "@/canvas/ai-search-prompt-dialog"
+import { canvasAiConfigFromSettings, resolveCanvasAiConfig, tryResolveCanvasAiConfig } from "@/canvas/ai-protocol"
 import { findNonOverlappingPosition } from "@/canvas/node-overlap"
 import { createCanvasNode, createCanvasEdge } from "@/canvas/document"
 import {
@@ -1935,7 +1799,6 @@ const {
   },
 })
 const edgeLabelInputRef = ref<HTMLInputElement>()
-const toolbarCollapsed = ref(false)
 const fileCardImageOverrides = ref<Record<string, string>>({})
 const fileCardPreviewImageOverrides = ref<Record<string, Record<string, string>>>({})
 const fileCardImageBlobUrls = ref<Record<string, string>>({})
@@ -2028,9 +1891,6 @@ const pngExportCustomColor = ref("#ffffff")
 const pngExportDialogVisible = ref(false)
 const pngExportLoading = ref(false)
 const pngExportRange = ref<CanvasPngExportRange>("full")
-const colorThemePopoverOpen = ref(false)
-const colorThemeButtonRef = ref<HTMLElement>()
-const colorThemePopoverStyle = ref<Record<string, string>>({})
 
 const lastCustomColor = ref<string | null>(localStorage.getItem("siyuan-canvas-last-custom-color"))
 
@@ -2074,11 +1934,8 @@ const isAiSearching = ref(false)
 
 const isAiConfigured = computed(() => {
   const activeConfig = (props.plugin as any).activeAiConfig?.value
-  if (activeConfig && activeConfig.baseUrl) {
-    return true
-  }
   const settings = editor.settings || {}
-  return !!(settings as any).aiBaseUrl
+  return Boolean(tryResolveCanvasAiConfig(activeConfig) || tryResolveCanvasAiConfig(canvasAiConfigFromSettings(settings)))
 })
 
 const isAiSearchButtonVisible = computed(() => {
@@ -2143,45 +2000,14 @@ async function handleAiSearch() {
   const loadingMsgId = showMessage(t("aiSearchLoading") || "正在为您进行 AI 探索，请稍候...", 0)
 
   try {
-    // 1. 获取 API 配置
-    let apiConfig = {
-      provider: "openai",
-      baseUrl: "",
-      apiKey: "",
-      model: "",
-      requestTimeoutSeconds: 30,
-      temperature: 0.7,
-      maxTokens: 4096,
-    }
-
+    // 1. 获取 API 配置（优先使用 API 旋钮接管配置，其次使用本地设置）
     const activeConfig = (props.plugin as any).activeAiConfig?.value
-    if (activeConfig && activeConfig.apiKey && activeConfig.baseUrl) {
-      apiConfig = {
-        provider: activeConfig.provider || "openai",
-        baseUrl: activeConfig.baseUrl,
-        apiKey: activeConfig.apiKey,
-        model: activeConfig.model,
-        requestTimeoutSeconds: activeConfig.requestTimeoutSeconds ?? 30,
-        temperature: activeConfig.temperature ?? 0.7,
-        maxTokens: activeConfig.maxTokens ?? 4096,
-        headers: activeConfig.headers,
-        protocol: activeConfig.protocol,
-      }
-    } else {
-      const settings = editor.settings
-      apiConfig = {
-        provider: settings.aiProvider || "openai",
-        baseUrl: settings.aiBaseUrl,
-        apiKey: settings.aiApiKey,
-        model: settings.aiModel,
-        requestTimeoutSeconds: settings.aiRequestTimeoutSeconds ?? 30,
-        temperature: settings.aiTemperature ?? 0.7,
-        maxTokens: settings.aiMaxTokens ?? 4096,
-      }
+    let apiConfig
+    try {
+      apiConfig = tryResolveCanvasAiConfig(activeConfig) || resolveCanvasAiConfig(canvasAiConfigFromSettings(editor.settings || {}))
     }
-
-    if (!apiConfig.baseUrl || !apiConfig.model) {
-      throw new Error(t("aiSearchErrorConfig") || "大模型 API 未配置，请前往设置或启用 API 旋钮插件")
+    catch (err: any) {
+      throw new Error(err?.message || t("aiSearchErrorConfig") || "大模型 API 未配置，请前往设置或启用 API 旋钮插件")
     }
 
     // 2. 收集上下文
@@ -2625,36 +2451,8 @@ function handleCanvasSettingsChanged() {
   settingsRevision.value += 1
 }
 
-function toggleColorThemePopover() {
-  if (colorThemePopoverOpen.value) {
-    colorThemePopoverOpen.value = false
-    return
-  }
-  const button = colorThemeButtonRef.value
-  if (button) {
-    const rect = button.getBoundingClientRect()
-    colorThemePopoverStyle.value = {
-      position: "fixed",
-      top: `${rect.bottom + 6}px`,
-      left: `${rect.left + rect.width / 2}px`,
-      transform: "translateX(-50%)",
-      zIndex: "10000",
-    }
-  }
-  colorThemePopoverOpen.value = true
-}
-
-function closeColorThemePopover(event: PointerEvent) {
-  const target = event.target as HTMLElement
-  if (!target.closest('[data-testid="toolbar-color-theme-popover"]')
-    && !target.closest('[data-testid="top-toolbar-color-theme"]')) {
-    colorThemePopoverOpen.value = false
-  }
-}
-
 onMounted(() => {
   window.addEventListener("siyuan-canvas-settings-changed", handleCanvasSettingsChanged)
-  document.addEventListener("pointerdown", closeColorThemePopover)
 })
 
 watch(
@@ -2672,7 +2470,6 @@ onBeforeUnmount(() => {
   cancelActiveAiSearch()
   revokeAllBlobUrls()
   window.removeEventListener("siyuan-canvas-settings-changed", handleCanvasSettingsChanged)
-  document.removeEventListener("pointerdown", closeColorThemePopover)
   cleanupQueryRuntime()
 })
 
@@ -2750,12 +2547,6 @@ function handleGlobalKeydown(event: KeyboardEvent) {
     event.stopPropagation()
     editor.closeFilePickerDialog()
     return
-  }
-
-  if (colorThemePopoverOpen.value) {
-    event.preventDefault()
-    event.stopPropagation()
-    colorThemePopoverOpen.value = false
   }
 }
 
@@ -2982,6 +2773,10 @@ function clearHoveredEdge(edgeId: string) {
   if (hoveredEdgeId.value === edgeId) {
     hoveredEdgeId.value = ""
   }
+}
+
+function openPngExportDialog() {
+  pngExportDialogVisible.value = true
 }
 
 function showHelpDialog() {

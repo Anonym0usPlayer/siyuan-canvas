@@ -124,4 +124,58 @@ describe('CanvasWorkspaceTree', () => {
 
     wrapper.unmount()
   })
+
+  it('renders native list items and emits row actions', async () => {
+    const filePath = '/canvas/actions.canvas'
+    const wrapper = mount(CanvasWorkspaceTree, {
+      props: {
+        workspaceDocuments: [
+          { type: 'file', name: 'actions.canvas', path: filePath },
+        ],
+        expandedFolders: new Set(),
+        currentFilePath: filePath,
+        dragOverFolderPath: null,
+        deleteTitle: '删除',
+        renameTitle: '重命名',
+        copyTitle: '复制',
+      },
+    })
+
+    const fileRow = wrapper.find('.workspace-tree__file')
+    expect(fileRow.classes()).toContain('b3-list-item')
+    expect(wrapper.find('.workspace-tree__file-icon').exists()).toBe(false)
+    expect(wrapper.find('.workspace-tree__file-open').classes()).toContain('b3-list-item__text')
+
+    const actions = wrapper.findAll('.workspace-tree__file-action')
+    expect(actions).toHaveLength(2)
+    await actions[0].trigger('click')
+    await actions[1].trigger('click')
+    await wrapper.find('.workspace-tree__file-delete').trigger('click')
+
+    expect(wrapper.emitted('rename-document')?.[0]).toEqual([filePath])
+    expect(wrapper.emitted('copy-document')?.[0]).toEqual([filePath])
+    expect(wrapper.emitted('delete-document')?.[0]).toEqual([filePath])
+    expect(wrapper.emitted('open-file')).toBeUndefined()
+  })
+
+  it('renders folder rows without a folder icon while keeping the chevron', () => {
+    const wrapper = mount(CanvasWorkspaceTree, {
+      props: {
+        workspaceDocuments: [
+          { type: 'folder', name: 'canvas', path: '/canvas', children: [] },
+        ],
+        expandedFolders: new Set(),
+        currentFilePath: '',
+        dragOverFolderPath: null,
+        deleteTitle: '删除',
+      },
+    })
+
+    const folderButton = wrapper.find('.workspace-tree__folder-header')
+    expect(folderButton.classes()).toContain('b3-list-item')
+    expect(wrapper.find('.workspace-tree__folder-icon').exists()).toBe(false)
+    expect(folderButton.findAll('svg')).toHaveLength(1)
+    expect(folderButton.find('.workspace-tree__chevron').exists()).toBe(true)
+    expect(folderButton.find('.workspace-tree__name').text()).toBe('canvas')
+  })
 })

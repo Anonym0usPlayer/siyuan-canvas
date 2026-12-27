@@ -1,4 +1,5 @@
 import type { CanvasNode, CanvasEdge } from "@/canvas/types"
+import { requestCanvasAiCompletion } from "@/canvas/ai-protocol"
 import { resolveCanvasFileTarget } from "@/canvas/file-target-resolution"
 import {
   findSiyuanAssetByPath,
@@ -188,11 +189,7 @@ export async function requestAiSearch(options: {
   signal?: AbortSignal
 }): Promise<AiSearchResponse> {
   const { collected, relations, targetNode, apiConfig, richness = "medium", cardCount, customPrompt, signal } = options
-  const { baseUrl, apiKey, model, requestTimeoutSeconds, temperature, maxTokens } = apiConfig
-
-  if (!baseUrl || !model) {
-    throw new Error("Missing API Configuration (baseUrl or model)")
-  }
+  const { temperature, maxTokens } = apiConfig
 
   // Construct system prompt
   const systemPrompt = `你是一个思维导图与画布探索的 AI 助手。你的任务是根据用户提供的节点以及前序连线相关节点的上下文内容，针对当前选中的节点进行主题下钻、关联问题提出或关联知识点的探索。
@@ -254,58 +251,15 @@ ${userSpecificInstruction}
 - 只能输出 JSON，且必须严格遵循包含 "cards" 数组的顶层格式。
 【警告】必须且只能生成恰好 ${cardCount} 个卡片，绝对不要多于 ${cardCount} 个！`
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  }
-  if (apiKey) {
-    headers["Authorization"] = `Bearer ${apiKey}`
-  }
-  if (apiConfig.headers && typeof apiConfig.headers === "object") {
-    for (const [key, value] of Object.entries(apiConfig.headers)) {
-      if (key && value !== undefined && value !== null) {
-        headers[key] = String(value)
-      }
-    }
-  }
-
-  const requestBody = {
-    model: model,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt }
-    ],
-    temperature: temperature ?? 0.7,
-    max_tokens: maxTokens ?? 2048,
-    response_format: { type: "json_object" }
-  }
-
-  const controller = new AbortController()
-  const onExternalAbort = () => controller.abort()
-  if (signal?.aborted) {
-    controller.abort()
-  } else {
-    signal?.addEventListener("abort", onExternalAbort, { once: true })
-  }
-  const timeoutId = setTimeout(() => controller.abort(), (requestTimeoutSeconds ?? 30) * 1000)
-
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
+    const content = await requestCanvasAiCompletion(apiConfig, {
+      system: systemPrompt,
+      user: userPrompt,
+      temperature: temperature ?? 0.7,
+      maxTokens: maxTokens ?? 2048,
+      json: true,
+      signal,
     })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`)
-    }
-
-    const data = await response.json()
-    const content = data.choices?.[0]?.message?.content
-    if (!content) {
-      throw new Error("Received empty response content from LLM API")
-    }
 
     // Parse the JSON response
     // Strip markdown code block wrappers if any
@@ -390,15 +344,9 @@ ${userSpecificInstruction}
       throw new Error("大模型响应格式解析 JSON 失败：" + String(parseErr))
     }
   } catch (err: any) {
-    if (err?.name === "AbortError") {
-      if (signal?.aborted) {
-        throw err
-      }
-      throw new Error("API 请求超时")
+    if (err?.name === "AbortError" && signal?.aborted) {
+      throw err
     }
     throw err
-  } finally {
-    clearTimeout(timeoutId)
-    signal?.removeEventListener("abort", onExternalAbort)
   }
 }

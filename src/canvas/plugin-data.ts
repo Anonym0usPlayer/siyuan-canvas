@@ -1,16 +1,18 @@
 import type { CanvasColorThemeId } from "@/canvas/canvas-color-themes"
 import { DEFAULT_COLOR_THEME } from "@/canvas/canvas-color-themes"
+import type { CanvasAiProtocol } from "@/canvas/ai-protocol"
+import { isCanvasAiProtocol } from "@/canvas/ai-protocol"
 
 export type CanvasRecentFileSource = "local" | "workspace"
 
 export const CANVAS_DEFAULT_DIRECTORY = "/data/storage/petal/siyuan-canvas"
+export const CANVAS_RECENT_FILES_LIMIT = 8
 
 export interface CanvasPluginSettings {
   colorTheme: CanvasColorThemeId
   defaultCanvasDirectory: string
   detectExternalChanges: boolean
   enableDebugLog: boolean
-  recentFilesLimit: number
   noteCreationDirectory: string
   showDragAlignmentGuides: boolean
   showCanvasThumbnails: boolean
@@ -26,6 +28,8 @@ export interface CanvasPluginSettings {
   aiSearchContentRichness: "simple" | "medium" | "detailed"
   aiSearchMaxDepth: number
   aiSearchMaxCards: number
+  aiProtocol: CanvasAiProtocol
+  aiSiyuanProvider: string
   aiProvider: string
   aiBaseUrl: string
   aiApiKey: string
@@ -70,7 +74,6 @@ export function createDefaultCanvasPluginSettings(): CanvasPluginSettings {
     defaultCanvasDirectory: CANVAS_DEFAULT_DIRECTORY,
     detectExternalChanges: true,
     enableDebugLog: false,
-    recentFilesLimit: 8,
     noteCreationDirectory: "",
     showDragAlignmentGuides: false,
     showCanvasThumbnails: false,
@@ -86,6 +89,8 @@ export function createDefaultCanvasPluginSettings(): CanvasPluginSettings {
     aiSearchContentRichness: "medium",
     aiSearchMaxDepth: 3,
     aiSearchMaxCards: 10,
+    aiProtocol: "siyuan",
+    aiSiyuanProvider: "",
     aiProvider: "openai",
     aiBaseUrl: "",
     aiApiKey: "",
@@ -162,6 +167,18 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
         }))
     : defaults.recentFiles
 
+  const rawAiProtocol = candidate.settings?.aiProtocol
+  const legacyAiProvider = typeof candidate.settings?.aiProvider === "string"
+    ? candidate.settings.aiProvider.trim()
+    : ""
+  const hasLegacyCustomAiConfig = !rawAiProtocol && Boolean(
+    (typeof candidate.settings?.aiBaseUrl === "string" && candidate.settings.aiBaseUrl.trim())
+    || (typeof candidate.settings?.aiApiKey === "string" && candidate.settings.aiApiKey.trim())
+    || (typeof candidate.settings?.aiModel === "string" && candidate.settings.aiModel.trim())
+    || (typeof candidate.settings?.aiModels === "string" && candidate.settings.aiModels.trim())
+    || (legacyAiProvider && legacyAiProvider !== "openai"),
+  )
+
   const settings = {
     colorTheme: (VALID_COLOR_THEMES as string[]).includes(candidate.settings?.colorTheme as string)
       ? candidate.settings!.colorTheme as CanvasColorThemeId
@@ -176,10 +193,6 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
     enableDebugLog: typeof candidate.settings?.enableDebugLog === "boolean"
       ? candidate.settings.enableDebugLog
       : defaults.settings.enableDebugLog,
-    recentFilesLimit: Number.isInteger(candidate.settings?.recentFilesLimit)
-      && Number(candidate.settings?.recentFilesLimit) > 0
-      ? Number(candidate.settings?.recentFilesLimit)
-      : defaults.settings.recentFilesLimit,
     noteCreationDirectory: typeof candidate.settings?.noteCreationDirectory === "string"
       ? candidate.settings.noteCreationDirectory.trim()
       : defaults.settings.noteCreationDirectory,
@@ -232,6 +245,14 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
       && Number(candidate.settings?.aiSearchMaxCards) > 0
       ? Number(candidate.settings?.aiSearchMaxCards)
       : defaults.settings.aiSearchMaxCards,
+    aiProtocol: isCanvasAiProtocol(rawAiProtocol)
+      ? rawAiProtocol
+      : hasLegacyCustomAiConfig
+        ? "openai"
+        : defaults.settings.aiProtocol,
+    aiSiyuanProvider: typeof candidate.settings?.aiSiyuanProvider === "string"
+      ? candidate.settings.aiSiyuanProvider.trim()
+      : defaults.settings.aiSiyuanProvider,
     aiProvider: typeof candidate.settings?.aiProvider === "string"
       ? candidate.settings.aiProvider.trim()
       : defaults.settings.aiProvider,
@@ -285,7 +306,7 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
   }
 
   return {
-    recentFiles: recentFiles.slice(0, settings.recentFilesLimit),
+    recentFiles: recentFiles.slice(0, CANVAS_RECENT_FILES_LIMIT),
     settings,
     ui: {
       inspectorSections,
@@ -302,7 +323,7 @@ export function rememberRecentCanvasFile(
   const recentFiles = [
     entry,
     ...normalized.recentFiles.filter((item) => item.path !== entry.path),
-  ].slice(0, normalized.settings.recentFilesLimit)
+  ].slice(0, CANVAS_RECENT_FILES_LIMIT)
 
   return {
     ...normalized,

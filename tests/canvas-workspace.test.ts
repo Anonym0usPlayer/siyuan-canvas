@@ -21,6 +21,7 @@ vi.mock("@/canvas/help-dialog", () => ({
 }))
 
 import { openHelpDialog } from "@/canvas/help-dialog"
+
 import CanvasWorkspace from "@/components/canvas/CanvasWorkspace.vue"
 
 let currentEditor: Record<string, any>
@@ -343,7 +344,7 @@ describe("CanvasWorkspace", () => {
     expect(wrapper.find("[data-testid='canvas-shell']").exists()).toBe(true)
   })
 
-  it("uses a plugin-specific class for the top toolbar container", () => {
+  it("replaces the top toolbar with a floating command palette trigger", () => {
     currentEditor = createEditorMock()
 
     const wrapper = mount(CanvasWorkspace, {
@@ -354,8 +355,127 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    expect(wrapper.find("[data-testid='top-toolbar']").classes()).toContain("canvas-toolbar")
-    expect(wrapper.find("[data-testid='top-toolbar']").classes()).not.toContain("toolbar")
+    expect(wrapper.find("[data-testid='top-toolbar']").exists()).toBe(false)
+    expect(wrapper.find(".canvas-toolbar").exists()).toBe(false)
+    const trigger = wrapper.find("[data-testid='canvas-command-palette-trigger']")
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.classes()).toContain("canvas-command-trigger")
+    expect(trigger.attributes("data-tooltip")).toBe("命令面板 (Ctrl+K)")
+    expect(trigger.attributes("aria-label")).toBe("命令面板 (Ctrl+K)")
+    expect(trigger.attributes("title")).toBeUndefined()
+  })
+
+  it("renders the right command rail as four grouped button stacks", () => {
+    currentEditor = createEditorMock()
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    const rail = wrapper.find("[data-testid='canvas-command-bar']")
+    expect(rail.exists()).toBe(true)
+    expect(rail.classes()).toContain("canvas-command-bar")
+    expect(rail.attributes("role")).toBe("toolbar")
+    expect(rail.attributes("aria-orientation")).toBe("vertical")
+
+    const groups = [
+      ["canvas-command-group-primary", ["canvas-command-palette-trigger", "canvas-command-settings"]],
+      ["canvas-command-group-viewport", ["canvas-command-zoom-in", "canvas-command-zoom-actual", "canvas-command-zoom-fit", "canvas-command-zoom-out"]],
+      ["canvas-command-group-history", ["canvas-command-undo", "canvas-command-redo"]],
+      ["canvas-command-group-help", ["canvas-command-help"]],
+    ] as const
+    expect(wrapper.findAll(".canvas-command-group")).toHaveLength(groups.length)
+    for (const [groupId, buttonIds] of groups) {
+      const group = wrapper.find(`[data-testid='${groupId}']`)
+      expect(group.exists(), groupId).toBe(true)
+      const buttons = group.findAll(".canvas-command-trigger")
+      expect(buttons.map((button) => button.attributes("data-testid")), groupId).toEqual([...buttonIds])
+      for (const button of buttons) {
+        expect(button.attributes("type")).toBe("button")
+        expect(button.attributes("aria-label")).toBeTruthy()
+        expect(button.attributes("data-tooltip")).toBe(button.attributes("aria-label"))
+      }
+    }
+
+    expect(wrapper.find("[data-testid='canvas-command-settings']").attributes("data-tooltip")).toBe("设置")
+    expect(wrapper.find("[data-testid='canvas-command-zoom-in']").attributes("data-tooltip")).toBe("放大 (Shift++)")
+    expect(wrapper.find("[data-testid='canvas-command-zoom-actual']").attributes("data-tooltip")).toBe("实际大小 (Shift+0)")
+    expect(wrapper.find("[data-testid='canvas-command-zoom-fit']").attributes("data-tooltip")).toBe("适应内容 (F)")
+    expect(wrapper.find("[data-testid='canvas-command-zoom-out']").attributes("data-tooltip")).toBe("缩小 (Shift+-)")
+    expect(wrapper.find("[data-testid='canvas-command-undo']").attributes("data-tooltip")).toBe("撤销 (Ctrl+Z)")
+    expect(wrapper.find("[data-testid='canvas-command-redo']").attributes("data-tooltip")).toBe("重做 (Ctrl+Y)")
+    expect(wrapper.find("[data-testid='canvas-command-help']").attributes("data-tooltip")).toBe("帮助")
+  })
+
+  it("wires the right command rail buttons to editor actions", async () => {
+    currentEditor = createEditorMock()
+    currentEditor.canUndo = true
+    currentEditor.canRedo = true
+    vi.mocked(openHelpDialog).mockClear()
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    const actions: Array<[string, () => unknown]> = [
+      ["canvas-command-settings", () => currentEditor.openSettings],
+      ["canvas-command-zoom-in", () => currentEditor.zoomIn],
+      ["canvas-command-zoom-actual", () => currentEditor.zoomToActualSize],
+      ["canvas-command-zoom-fit", () => currentEditor.zoomToFit],
+      ["canvas-command-zoom-out", () => currentEditor.zoomOut],
+      ["canvas-command-undo", () => currentEditor.undo],
+      ["canvas-command-redo", () => currentEditor.redo],
+    ]
+    for (const [testId, getAction] of actions) {
+      const button = wrapper.find(`[data-testid='${testId}']`)
+      expect(button.attributes("disabled"), testId).toBeUndefined()
+      await button.trigger("click")
+      expect(getAction(), testId).toHaveBeenCalledTimes(1)
+    }
+
+    await wrapper.find("[data-testid='canvas-command-help']").trigger("click")
+    expect(openHelpDialog).toHaveBeenCalledTimes(1)
+    expect(openHelpDialog).toHaveBeenCalledWith("帮助 — 快捷键与操作", expect.any(Array))
+  })
+
+  it("disables undo and redo when unavailable or the canvas is read-only", () => {
+    currentEditor = createEditorMock()
+    currentEditor.canUndo = false
+    currentEditor.canRedo = false
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    expect(wrapper.find("[data-testid='canvas-command-undo']").attributes("disabled")).toBeDefined()
+    expect(wrapper.find("[data-testid='canvas-command-redo']").attributes("disabled")).toBeDefined()
+
+    currentEditor = createEditorMock()
+    currentEditor.canUndo = true
+    currentEditor.canRedo = true
+    Object.assign(currentEditor, { readonly: true })
+    const readOnlyWrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    expect(readOnlyWrapper.find("[data-testid='canvas-command-undo']").attributes("disabled")).toBeDefined()
+    expect(readOnlyWrapper.find("[data-testid='canvas-command-redo']").attributes("disabled")).toBeDefined()
   })
 
   it("renders visible alignment guides across the canvas world", () => {
@@ -393,7 +513,7 @@ describe("CanvasWorkspace", () => {
     })
   })
 
-  it("provides title tooltips for every top toolbar control", () => {
+  it("opens the command palette from the floating trigger", async () => {
     currentEditor = createEditorMock()
 
     const wrapper = mount(CanvasWorkspace, {
@@ -404,26 +524,11 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    const controls = [
-      "top-toolbar-new",
-      "top-toolbar-open",
-      "top-toolbar-save",
-      "top-toolbar-export",
-      "top-toolbar-undo",
-      "top-toolbar-redo",
-      "top-toolbar-zoom-out",
-      "top-toolbar-scale-value",
-      "top-toolbar-zoom-in",
-      "top-toolbar-reset-viewport",
-      "top-toolbar-command-palette",
-      "top-toolbar-help",
-    ]
-
-    for (const testId of controls) {
-      const control = wrapper.find(`[data-testid='${testId}']`)
-      expect(control.attributes("data-tooltip"), testId).toBeTruthy()
-      expect(control.attributes("title"), testId).toBeUndefined()
-    }
+    expect(wrapper.find("[data-testid='command-palette']").exists()).toBe(false)
+    await wrapper.find("[data-testid='canvas-command-palette-trigger']").trigger("click")
+    expect(wrapper.find("[data-testid='command-palette']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='command-palette']").text()).toContain("导出 PNG 图片")
+    expect(wrapper.find("[data-testid='command-palette']").text()).toContain("帮助 — 快捷键与操作")
   })
 
   it("renders text cards with a drag-handle header above the body", () => {
@@ -886,7 +991,7 @@ describe("CanvasWorkspace", () => {
     }
   })
 
-  it("removes retired top toolbar buttons and keeps file controls", () => {
+  it("does not render the top toolbar or its controls", () => {
     currentEditor = createEditorMock()
     currentEditor.state.filePath = "/data/storage/petal/siyuan-canvas/project.canvas"
     currentEditor.suggestedFilename = "project.canvas"
@@ -899,48 +1004,32 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    const toolbarText = wrapper.find("[data-testid='top-toolbar']").text()
-
-    expect(wrapper.find("[data-testid='top-toolbar-new']").attributes("data-tooltip")).toBe("新建")
-    expect(wrapper.find("[data-testid='top-toolbar-open']").attributes("data-tooltip")).toBe("打开")
-    expect(wrapper.find("[data-testid='top-toolbar-save']").attributes("data-tooltip")).toBe("另存为")
-    expect(wrapper.find("[data-testid='top-toolbar-export']").attributes("data-tooltip")).toBe("导出")
-    expect(wrapper.find("[data-testid='top-toolbar-zoom-out']").attributes("data-tooltip")).toBe("缩小 (Shift+-)")
-    expect(wrapper.find("[data-testid='top-toolbar-reset-viewport']").attributes("data-tooltip")).toBe("适应内容 (F)")
-    expect(wrapper.find("[data-testid='top-toolbar-zoom-in']").attributes("data-tooltip")).toBe("放大 (Shift++)")
-    expect(wrapper.find("[data-testid='top-toolbar-color-theme']").attributes("aria-haspopup")).toBe("menu")
-    expect(wrapper.find("[data-testid='top-toolbar-color-theme']").attributes("aria-expanded")).toBe("false")
-    expect(wrapper.find("[data-testid='top-toolbar-new']").attributes("aria-label")).toBe("新建")
-    expect(wrapper.find("[data-testid='top-toolbar-open']").attributes("aria-label")).toBe("打开")
-    expect(wrapper.find("[data-testid='top-toolbar-save']").attributes("aria-label")).toBe("另存为")
-    expect(wrapper.find("[data-testid='top-toolbar-export']").attributes("aria-label")).toBe("导出")
-    expect(wrapper.find("[data-testid='top-toolbar-new'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-open'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-save'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-export'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-zoom-out'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-reset-viewport'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-zoom-in'] .toolbar__icon").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='top-toolbar-scale-value']").text()).toBe("100%")
-    expect(wrapper.find("[data-testid='top-toolbar-new']").text()).toBe("")
-    expect(wrapper.find("[data-testid='top-toolbar-open']").text()).toBe("")
-    expect(wrapper.find("[data-testid='top-toolbar-save']").text()).toBe("")
-    expect(wrapper.find("[data-testid='top-toolbar-export']").text()).toBe("")
-    expect(toolbarText).not.toContain("新建")
-    expect(toolbarText).not.toContain("打开")
-    expect(toolbarText).not.toContain("导出")
-    expect(toolbarText).not.toContain("设置")
-    expect(toolbarText).not.toContain("文本")
-    expect(toolbarText).not.toContain("笔记")
-    expect(toolbarText).not.toContain("链接")
-    expect(toolbarText).not.toContain("分组")
-    expect(toolbarText).not.toContain("删除")
-    expect(toolbarText).not.toContain("/data/storage/petal/siyuan-canvas/project.canvas")
-    expect(toolbarText).not.toContain("project.canvas")
-    expect(wrapper.find(".toolbar__meta-name").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='top-toolbar']").exists()).toBe(false)
+    const retiredControls = [
+      "top-toolbar-new",
+      "top-toolbar-open",
+      "top-toolbar-save",
+      "top-toolbar-export",
+      "top-toolbar-undo",
+      "top-toolbar-redo",
+      "top-toolbar-zoom-out",
+      "top-toolbar-scale-value",
+      "top-toolbar-zoom-in",
+      "top-toolbar-reset-viewport",
+      "top-toolbar-color-theme",
+      "top-toolbar-command-palette",
+      "top-toolbar-help",
+      "top-toolbar-collapse",
+    ]
+    for (const testId of retiredControls) {
+      expect(wrapper.find(`[data-testid='${testId}']`).exists(), testId).toBe(false)
+    }
+    expect(wrapper.find(".toolbar__meta").exists()).toBe(false)
+    expect(wrapper.find(".canvas-toolbar-collapsed-bar").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='canvas-command-palette-trigger']").exists()).toBe(true)
   })
 
-  it("opens the png export dialog from the top toolbar and confirms options", async () => {
+  it("opens the png export dialog from the command palette and confirms options", async () => {
     currentEditor = createEditorMock()
 
     const wrapper = mount(CanvasWorkspace, {
@@ -951,7 +1040,10 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    await wrapper.find("[data-testid='top-toolbar-export']").trigger("click")
+    await wrapper.find("[data-testid='canvas-command-palette-trigger']").trigger("click")
+    const pngItem = wrapper.findAll(".command-palette__item").find((item) => item.text().includes("导出 PNG 图片"))
+    expect(pngItem).toBeTruthy()
+    await pngItem!.trigger("click")
 
     expect(wrapper.find("[data-testid='png-export-dialog']").exists()).toBe(true)
     expect((wrapper.find("[data-testid='png-export-range-full']").element as HTMLInputElement).checked).toBe(true)
@@ -994,7 +1086,10 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    await wrapper.find("[data-testid='top-toolbar-export']").trigger("click")
+    await wrapper.find("[data-testid='canvas-command-palette-trigger']").trigger("click")
+    const pngItem = wrapper.findAll(".command-palette__item").find((item) => item.text().includes("导出 PNG 图片"))
+    expect(pngItem).toBeTruthy()
+    await pngItem!.trigger("click")
     await wrapper.find("[data-testid='png-export-background-custom']").trigger("click")
     await nextTick()
     await nextTick()
@@ -1016,7 +1111,10 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    await wrapper.find("[data-testid='top-toolbar-help']").trigger("click")
+    await wrapper.find("[data-testid='canvas-command-palette-trigger']").trigger("click")
+    const helpItem = wrapper.findAll(".command-palette__item").find((item) => item.text().includes("帮助 — 快捷键与操作"))
+    expect(helpItem).toBeTruthy()
+    await helpItem!.trigger("click")
 
     expect(openHelpDialog).toHaveBeenCalledTimes(1)
     expect(openHelpDialog).toHaveBeenCalledWith(
@@ -1038,7 +1136,7 @@ describe("CanvasWorkspace", () => {
     )
   })
 
-  it("keeps the current zoom percentage between zoom controls and moves reset to the far right", () => {
+  it("does not render the retired zoom percentage control", () => {
     currentEditor = createEditorMock()
     currentEditor.viewport.scale = 1.37
 
@@ -1050,15 +1148,10 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    // 视图分组：找到包含 zoom-out 按钮的 .toolbar__group 父级
-    const zoomGroup = wrapper.find("[data-testid='top-toolbar-zoom-out']").element.parentElement
-    const zoomChildren = zoomGroup?.children
-
-    expect(wrapper.find("[data-testid='top-toolbar-scale-value']").text()).toBe("137%")
-    expect(zoomChildren?.[0]?.getAttribute("data-testid")).toBe("top-toolbar-zoom-out")
-    expect(zoomChildren?.[1]?.getAttribute("data-testid")).toBe("top-toolbar-scale-value")
-    expect(zoomChildren?.[2]?.getAttribute("data-testid")).toBe("top-toolbar-zoom-in")
-    expect(zoomChildren?.[3]?.getAttribute("data-testid")).toBe("top-toolbar-reset-viewport")
+    expect(wrapper.find("[data-testid='top-toolbar-scale-value']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='top-toolbar-zoom-out']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='top-toolbar-zoom-in']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='top-toolbar-reset-viewport']").exists()).toBe(false)
   })
 
   it("wires stage interaction to canvas-surface activation and renders the bottom toolbar when active", async () => {
@@ -1855,39 +1948,9 @@ describe("CanvasWorkspace", () => {
     expect(wrapper.find("[data-testid='create-edge-target-trigger']").text()).toContain("关系——情况这么复杂")
   })
 
-  it("constrains inspector create-edge selected node labels with measured picker width", () => {
-    const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/CanvasInspector.vue"), "utf-8")
-
-    expect(stylesheet).toContain(":style=\"getInspPickerLabelStyle('source')\"")
-    expect(stylesheet).toContain(":style=\"getInspPickerLabelStyle('target')\"")
-    expect(stylesheet).toContain("max-width: var(--insp-node-picker-label-max-width);")
-    expect(stylesheet).toContain("new ResizeObserver")
-  })
-
-  it("keeps inspector create-edge dropdown option titles on one clipped line", () => {
-    const source = readFileSync(resolve(__dirname, "../src/components/canvas/CanvasInspector.vue"), "utf-8")
-
-    expect(source).toContain("class=\"insp-node-picker__option-label\"")
-    expect(source).toContain(".insp-node-picker__option-label")
-    expect(source).toContain("height: 28px;")
-    expect(source).toContain("white-space: nowrap;")
-    expect(source).toContain("text-overflow: ellipsis;")
-  })
-
-  it("lays out inspector node geometry fields in compact two-column rows", () => {
-    const source = readFileSync(resolve(__dirname, "../src/components/canvas/CanvasInspector.vue"), "utf-8")
-
-    expect(source).toContain("class=\"inspector__field-row\"")
-    expect(source).toContain("inspector-node-x")
-    expect(source).toContain("inspector-node-y")
-    expect(source).toContain("inspector-node-width")
-    expect(source).toContain("inspector-node-height")
-    expect(source).toContain(".inspector__field-row")
-    expect(source).toContain("grid-template-columns: repeat(2, minmax(0, 1fr));")
-  })
-
-  it("allows the inspector content area to scroll when sections exceed the viewport", () => {
+  it("allows the dock document area to scroll when the tree exceeds the viewport", () => {
     const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
+    const dockStylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/CanvasDock.vue"), "utf-8").replace(/\r\n/g, "\n")
     const rootStylesheet = readFileSync(resolve(__dirname, "../src/index.scss"), "utf-8").replace(/\r\n/g, "\n")
     const pluginTabsSource = readFileSync(resolve(__dirname, "../src/canvas/plugin-tabs.ts"), "utf-8").replace(/\r\n/g, "\n")
 
@@ -1902,15 +1965,68 @@ describe("CanvasWorkspace", () => {
     expect(pluginTabsSource).toContain("height: \"100%\"")
     expect(pluginTabsSource).toContain("overflow: \"hidden\"")
     expect(stylesheet).toContain("grid-template-rows: auto minmax(0, 1fr);")
-    expect(stylesheet).toContain(".inspector__content")
     expect(stylesheet).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 304px);")
     expect(stylesheet).toContain(".inspector {\n  overflow: hidden;\n  box-sizing: border-box;")
     expect(stylesheet).toContain("min-height: 0;")
-    expect(stylesheet).toContain("flex: 1 1 auto;")
-    expect(stylesheet).toContain("overflow-y: auto;")
-    expect(stylesheet).toContain("overscroll-behavior: contain;")
+    expect(stylesheet).not.toContain(".inspector__content")
+    expect(dockStylesheet).toContain(".canvas-dock__body {")
+    expect(dockStylesheet).toContain("flex: 1;")
+    expect(dockStylesheet).toContain("overflow-y: auto;")
+    expect(dockStylesheet).toContain("overscroll-behavior: contain;")
     expect(stylesheet).not.toContain("scrollbar-gutter: stable;")
-    expect(stylesheet).toContain(".inspector__content::-webkit-scrollbar-thumb")
+  })
+
+  it("uses one background color across the canvas shell, toolbar and stage", () => {
+    const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
+    const shellBlock = stylesheet.slice(stylesheet.indexOf(".canvas-shell {"), stylesheet.indexOf(".canvas-command-trigger {"))
+    const stageBlock = stylesheet.slice(stylesheet.indexOf(".stage {"), stylesheet.indexOf(".stage--readonly"))
+
+    expect(shellBlock).toContain("background: var(--canvas-bg);")
+    expect(shellBlock).toContain("grid-template-rows: minmax(0, 1fr);")
+    expect(shellBlock).not.toContain("radial-gradient")
+    expect(stylesheet).not.toContain("--canvas-toolbar-bg")
+    expect(stageBlock).toContain("background-color: var(--canvas-bg);")
+    expect(stageBlock).toContain("background-image: radial-gradient(circle, var(--canvas-grid) var(--canvas-grid-dot-size, 1px), transparent var(--canvas-grid-dot-size, 1px));")
+    expect(stageBlock).toContain("background-position: var(--canvas-grid-offset-x, 0) var(--canvas-grid-offset-y, 0);")
+    expect(stageBlock).toContain("background-size: var(--canvas-grid-size, 20px) var(--canvas-grid-size, 20px);")
+    expect(stageBlock).not.toContain("linear-gradient")
+  })
+
+  it("scales and translates the stage grid together with the canvas viewport", async () => {
+    currentEditor = createEditorMock()
+    currentEditor.viewport = reactive({ scale: 1, x: 0, y: 0 })
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    currentEditor.viewport.scale = 1.5
+    currentEditor.viewport.x = 120
+    currentEditor.viewport.y = -45
+    await nextTick()
+
+    const style = wrapper.find(".stage").attributes("style") || ""
+    expect(style).toContain("--canvas-grid-size: 30px")
+    expect(style).toContain("--canvas-grid-dot-size: 1.5px")
+    expect(style).toContain("--canvas-grid-offset-x: 120px")
+    expect(style).toContain("--canvas-grid-offset-y: -45px")
+  })
+
+  it("styles the bottom toolbar as a compact native-like floating bar", () => {
+    const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
+    const toolbarBlock = stylesheet.slice(stylesheet.indexOf(".bottom-toolbar {"), stylesheet.indexOf(".selection-toolbar--bottom"))
+
+    expect(toolbarBlock).toContain("gap: 2px;")
+    expect(toolbarBlock).toContain("padding: 4px;")
+    expect(toolbarBlock).toContain("border-radius: 12px;")
+    expect(toolbarBlock).toContain("width: 34px;")
+    expect(toolbarBlock).toContain("height: 34px;")
+    expect(toolbarBlock).toContain("background: transparent;")
+    expect(toolbarBlock).not.toContain("transform: translateY(-1px);")
   })
 
   it("opens the embedded source search field inside the dropdown panel", async () => {
@@ -2760,8 +2876,23 @@ describe("CanvasWorkspace", () => {
     expect(stylesheet).toContain("--canvas-node-resize-corner-inset: clamp(4px, 10%, 14px);")
     expect(stylesheet).toContain("calc(50% - var(--canvas-node-midpoint-shield) / 2 - var(--canvas-node-resize-corner-inset))")
     expect(stylesheet).toContain(".canvas-node__body {\n  flex: 1;\n  padding: 14px;")
-    expect(stylesheet).toContain(".canvas-toolbar [data-tooltip]::after,\n.inspector [data-tooltip]::after {\n  top: calc(100% + 8px);")
+    expect(stylesheet).toContain(".inspector [data-tooltip]::after {\n  top: calc(100% + 8px);")
+    expect(stylesheet).toContain(".canvas-command-trigger[data-tooltip]::after {")
+    expect(stylesheet).not.toContain(".canvas-toolbar")
+  })
+
+  it("styles the right command rail as grouped vertical stacks with left-side tooltips", () => {
+    const stylesheet = readFileSync(
+      resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"),
+      "utf-8",
+    ).replace(/\r\n/g, "\n")
+
+    expect(stylesheet).toContain(".canvas-command-bar {\n  position: absolute;\n  top: 12px;\n  right: 12px;\n  z-index: 30;\n  display: flex;\n  flex-direction: column;")
+    expect(stylesheet).toContain(".canvas-command-group {\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--canvas-border);\n  border-radius: 10px;")
+    expect(stylesheet).toContain(".canvas-command-trigger + .canvas-command-trigger::before {")
+    expect(stylesheet).toContain(".canvas-command-trigger[data-tooltip]::after {\n  content: attr(data-tooltip);\n  position: absolute;\n  top: 50%;\n  right: calc(100% + 8px);")
+    expect(stylesheet).toContain("transform: translate(0, -50%);")
+    expect(stylesheet).not.toContain(".canvas-command-trigger {\n  position: absolute;")
   })
 
 })
-

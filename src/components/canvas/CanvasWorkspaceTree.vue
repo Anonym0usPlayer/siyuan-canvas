@@ -15,11 +15,15 @@
       :current-file-path="currentFilePath"
       :drag-over-folder-path="dragOverFolderPath"
       :delete-title="deleteTitle"
+      :rename-title="renameTitle"
+      :copy-title="copyTitle"
       :focused-path="focusedPath"
       :default-tab-path="defaultTabPath"
       @toggle-folder="$emit('toggle-folder', $event)"
       @open-file="$emit('open-file', $event)"
       @delete-document="$emit('delete-document', $event)"
+      @rename-document="$emit('rename-document', $event)"
+      @copy-document="$emit('copy-document', $event)"
       @context-menu="forwardContextMenu"
       @folder-drag-over="$emit('folder-drag-over', $event)"
       @folder-drag-enter="forwardFolderDragEnter"
@@ -53,12 +57,16 @@ const props = defineProps<{
   currentFilePath: string
   dragOverFolderPath: string | null
   deleteTitle: string
+  renameTitle?: string
+  copyTitle?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'toggle-folder', path: string): void
   (e: 'open-file', path: string): void
   (e: 'delete-document', path: string): void
+  (e: 'rename-document', path: string): void
+  (e: 'copy-document', path: string): void
   (e: 'context-menu', event: MouseEvent, path: string, type: 'file' | 'folder'): void
   (e: 'root-drop', event: DragEvent): void
   (e: 'folder-drag-over', event: DragEvent): void
@@ -210,6 +218,16 @@ const WorkspaceTreeNodeView = defineComponent({
       required: true,
       type: String,
     },
+    renameTitle: {
+      required: false,
+      default: '',
+      type: String,
+    },
+    copyTitle: {
+      required: false,
+      default: '',
+      type: String,
+    },
     focusedPath: {
       required: false,
       default: null,
@@ -225,6 +243,8 @@ const WorkspaceTreeNodeView = defineComponent({
     'toggle-folder',
     'open-file',
     'delete-document',
+    'rename-document',
+    'copy-document',
     'context-menu',
     'folder-drag-over',
     'folder-drag-enter',
@@ -254,6 +274,8 @@ const WorkspaceTreeNodeView = defineComponent({
         h('button', {
           class: [
             'workspace-tree__folder-header',
+            'b3-list-item',
+            'b3-list-item--narrow',
             { 'workspace-tree__folder-header--drop-target': nodeProps.dragOverFolderPath === node.path },
           ],
           type: 'button',
@@ -288,12 +310,7 @@ const WorkspaceTreeNodeView = defineComponent({
             name: 'chevron-right',
             size: 12,
           }),
-          h(CanvasIcon, {
-            class: 'workspace-tree__folder-icon',
-            name: expanded ? 'folder-open' : 'folder',
-            size: 14,
-          }),
-          h('span', { class: 'workspace-tree__name' }, node.name),
+          h('span', { class: 'workspace-tree__name b3-list-item__text fn__ellipsis' }, node.name),
         ]),
         expanded
           ? h('div', {
@@ -306,11 +323,15 @@ const WorkspaceTreeNodeView = defineComponent({
               currentFilePath: nodeProps.currentFilePath,
               dragOverFolderPath: nodeProps.dragOverFolderPath,
               deleteTitle: nodeProps.deleteTitle,
+              renameTitle: nodeProps.renameTitle,
+              copyTitle: nodeProps.copyTitle,
               focusedPath: nodeProps.focusedPath,
               defaultTabPath: nodeProps.defaultTabPath,
               onToggleFolder: (path: string) => emit('toggle-folder', path),
               onOpenFile: (path: string) => emit('open-file', path),
               onDeleteDocument: (path: string) => emit('delete-document', path),
+              onRenameDocument: (path: string) => emit('rename-document', path),
+              onCopyDocument: (path: string) => emit('copy-document', path),
               onContextMenu: (event: MouseEvent, path: string, type: 'file' | 'folder') => emit('context-menu', event, path, type),
               onFolderDragOver: (event: DragEvent) => emit('folder-drag-over', event),
               onFolderDragEnter: (event: DragEvent, path: string) => emit('folder-drag-enter', event, path),
@@ -330,6 +351,9 @@ const WorkspaceTreeNodeView = defineComponent({
       return h('div', {
         class: [
           'workspace-tree__file',
+          'b3-list-item',
+          'b3-list-item--narrow',
+          'b3-list-item--hide-action',
           { 'workspace-tree__file--active': active },
         ],
         draggable: 'true',
@@ -344,31 +368,52 @@ const WorkspaceTreeNodeView = defineComponent({
         onDragend: () => emit('drag-end'),
       }, [
         h('button', {
-          class: 'workspace-tree__file-open',
+          class: 'workspace-tree__file-open b3-list-item__text fn__ellipsis',
           type: 'button',
           tabindex: tabIndex.value,
           onClick: () => emit('open-file', node.path),
           onFocus: () => emit('update-focused-path', node.path),
         }, [
-          h(CanvasIcon, {
-            class: 'workspace-tree__file-icon',
-            name: 'canvas-file',
-            size: 14,
-          }),
           h('span', { class: 'workspace-tree__name' }, node.name),
         ]),
         h('button', {
-          class: 'workspace-tree__file-delete canvas-icon-button',
+          class: 'workspace-tree__file-action b3-list-item__action',
+          type: 'button',
+          'aria-label': nodeProps.renameTitle,
+          title: nodeProps.renameTitle,
+          tabindex: -1,
+          onClick: (event: MouseEvent) => {
+            event.stopPropagation()
+            emit('rename-document', node.path)
+          },
+        }, [
+          h(CanvasIcon, { name: 'edit', size: 14 }),
+        ]),
+        h('button', {
+          class: 'workspace-tree__file-action b3-list-item__action',
+          type: 'button',
+          'aria-label': nodeProps.copyTitle,
+          title: nodeProps.copyTitle,
+          tabindex: -1,
+          onClick: (event: MouseEvent) => {
+            event.stopPropagation()
+            emit('copy-document', node.path)
+          },
+        }, [
+          h(CanvasIcon, { name: 'copy', size: 14 }),
+        ]),
+        h('button', {
+          class: 'workspace-tree__file-delete b3-list-item__action',
           type: 'button',
           'aria-label': nodeProps.deleteTitle,
-          'data-tooltip': nodeProps.deleteTitle,
+          title: nodeProps.deleteTitle,
           tabindex: -1,
           onClick: (event: MouseEvent) => {
             event.stopPropagation()
             emit('delete-document', node.path)
           },
         }, [
-          h(CanvasIcon, { name: 'close', size: 12 }),
+          h(CanvasIcon, { name: 'delete', size: 14 }),
         ]),
       ])
     }
@@ -385,34 +430,46 @@ void props
 </script>
 
 <style>
+/* 文档树沿用思源原生 b3-list 样式，视觉与 KMind Zen 侧栏保持一致 */
 .workspace-tree {
-  display: grid;
-  gap: 1px;
-}
-
-.workspace-tree__folder-header {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 5px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--canvas-text);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-  text-align: left;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.workspace-tree__folder-header:hover {
-  background: var(--canvas-floating-button-bg);
+.workspace-tree .workspace-tree__folder-header,
+.workspace-tree .workspace-tree__file {
+  box-sizing: border-box;
+  min-height: 32px;
+  height: auto;
+  line-height: 20px;
+  margin: 1px 6px;
+  padding: 2px 4px 2px 8px;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--b3-border-radius, 6px);
+  background: transparent;
+  color: var(--b3-theme-on-background, var(--canvas-text));
+  font-size: 13px;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.workspace-tree .workspace-tree__folder-header:hover,
+.workspace-tree .workspace-tree__file:hover {
+  background: var(--b3-list-hover);
 }
 
 .workspace-tree__folder-header--drop-target {
-  background: var(--canvas-accent-soft);
-  box-shadow: inset 2px 0 0 var(--canvas-accent);
+  background: var(--b3-list-hover) !important;
+  box-shadow: inset 2px 0 0 var(--b3-theme-primary, var(--canvas-accent));
+}
+
+.workspace-tree__folder-header:focus-visible,
+.workspace-tree__file-open:focus-visible,
+.workspace-tree__file-action:focus-visible {
+  outline: 2px solid var(--b3-theme-primary-light, rgba(45, 55, 72, 0.28));
+  outline-offset: -2px;
 }
 
 .workspace-tree__file[draggable="true"] {
@@ -426,7 +483,7 @@ void props
 
 .workspace-tree__chevron {
   flex-shrink: 0;
-  color: var(--canvas-text-muted);
+  color: var(--b3-theme-on-surface-light, var(--canvas-text-muted));
   transition: transform 0.15s ease;
 }
 
@@ -434,127 +491,94 @@ void props
   transform: rotate(90deg);
 }
 
-.workspace-tree__folder-icon,
-.workspace-tree__file-icon {
-  flex-shrink: 0;
-  color: var(--canvas-text-muted);
-}
-
 .workspace-tree__name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  line-height: 20px;
 }
 
 .workspace-tree__folder-children {
-  display: grid;
-  gap: 1px;
-  padding-left: 16px;
-  position: relative;
-}
-
-.workspace-tree__folder-children::before {
-  content: '';
-  position: absolute;
-  left: 9px;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--canvas-border);
-}
-
-.workspace-tree__file {
   display: flex;
-  align-items: stretch;
-  border: 0;
-  border-radius: 6px;
-  overflow: hidden;
-  transition: background 0.15s ease;
+  flex-direction: column;
+  padding-left: 14px;
 }
 
-.workspace-tree__file:hover {
-  background: var(--canvas-floating-button-bg);
+.workspace-tree .workspace-tree__file--active {
+  background: var(--b3-list-focus, var(--b3-theme-primary-lightest, var(--b3-list-hover)));
 }
 
-.workspace-tree__file--active {
-  background: var(--canvas-accent-soft);
-  box-shadow: inset 2px 0 0 var(--canvas-accent);
-}
-
-.workspace-tree__file--active .workspace-tree__file-icon,
-.workspace-tree__file--active .workspace-tree__name {
-  color: var(--canvas-accent);
-}
-
-.workspace-tree__file--active .workspace-tree__name {
+.workspace-tree .workspace-tree__file--active .workspace-tree__name {
+  color: var(--b3-theme-on-background, var(--canvas-text));
   font-weight: 600;
 }
 
-.workspace-tree__file-open {
-  flex: 1;
+.workspace-tree .workspace-tree__file-open {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  min-width: 0;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--canvas-text);
-  cursor: pointer;
-  text-align: left;
-  min-width: 0;
+  color: inherit;
   font: inherit;
+  text-align: left;
+  cursor: pointer;
+  word-break: normal;
 }
 
-.workspace-tree__file-delete {
-  display: inline-flex;
+.workspace-tree .workspace-tree__file .workspace-tree__file-action,
+.workspace-tree .workspace-tree__file .workspace-tree__file-delete {
+  display: none;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 24px;
   height: 24px;
-  margin: auto 4px;
-  flex-shrink: 0;
+  margin-left: 2px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--b3-border-radius, 6px);
   background: transparent;
-  color: var(--canvas-text-muted);
+  color: var(--b3-theme-on-surface-light, var(--canvas-text-muted));
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.workspace-tree__file:hover .workspace-tree__file-delete,
-.workspace-tree__file--active .workspace-tree__file-delete,
-.workspace-tree__file-delete:focus-visible {
-  opacity: 1;
+.workspace-tree .workspace-tree__file:hover .workspace-tree__file-action,
+.workspace-tree .workspace-tree__file:hover .workspace-tree__file-delete,
+.workspace-tree .workspace-tree__file:focus-within .workspace-tree__file-action,
+.workspace-tree .workspace-tree__file:focus-within .workspace-tree__file-delete,
+.workspace-tree .workspace-tree__file--active .workspace-tree__file-action,
+.workspace-tree .workspace-tree__file--active .workspace-tree__file-delete,
+.workspace-tree .workspace-tree__file-action:focus-visible,
+.workspace-tree .workspace-tree__file-delete:focus-visible {
+  display: inline-flex;
 }
 
-.workspace-tree__file-delete:hover {
-  background: var(--canvas-danger-soft);
-  color: var(--canvas-danger);
+.workspace-tree .workspace-tree__file-action:hover,
+.workspace-tree .workspace-tree__file-action:focus-visible {
+  background: var(--b3-list-icon-hover, rgba(148, 163, 184, 0.16));
+  color: var(--b3-theme-on-background, var(--canvas-text));
 }
 
-@media (hover: none) {
-  .workspace-tree__file-delete {
-    opacity: 1;
+.workspace-tree .workspace-tree__file-delete:hover,
+.workspace-tree .workspace-tree__file-delete:focus-visible {
+  background: var(--b3-card-error-background, var(--canvas-danger-soft));
+  color: var(--b3-card-error-color, var(--b3-theme-error, var(--canvas-danger)));
+}
+
+@media (hover: none), (pointer: coarse) {
+  .workspace-tree .workspace-tree__file .workspace-tree__file-action,
+  .workspace-tree .workspace-tree__file .workspace-tree__file-delete {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
   }
-}
-
-.workspace-tree__empty {
-  margin: 0;
-  padding: 16px 12px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--canvas-text-muted);
-  line-height: 1.6;
-}
-
-.workspace-tree__empty code {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--canvas-code-bg);
-  font-size: 11px;
 }
 </style>

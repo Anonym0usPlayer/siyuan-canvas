@@ -1,4 +1,4 @@
-# 画布“无界”，思考有方 —— 一个兼容 Obsidian Canvas 的思源笔记插件
+# Canvas —— 一个兼容 Obsidian Canvas 的思源笔记插件
 
 > 画布无界，思考有方。拆解、关联、汇聚，打破边界连节点，汇聚思路成蓝图。
 
@@ -6,7 +6,7 @@
 
 其实我不常用画布功能，只不过手头有一些别人分享的 Obsidian Canvas 文档，我的初衷是直接在思源笔记打开阅读，而不用重新回到 Obsidian——还是对“All-in-One”有执念，既然已经大费周章的迁移到思源笔记，我就希望所有的笔记都尽量汇合在一处，所有操作都尽量在一个工作台完成，不想成为来回切换的多持用户。
 
-我为此研究了一下，发现 Obsidian 已经把 .canvas 文件格式开放了（[obsidianmd/jsoncanvas: An open file format for infinite canvas data.](https://github.com/obsidianmd/jsoncanvas)）。太好了，这样解析文件，兼容互通就方便多了。于是，大干几天之后，“无界 siyuan-canvas”插件诞生了。
+我为此研究了一下，发现 Obsidian 已经把 .canvas 文件格式开放了（[obsidianmd/jsoncanvas: An open file format for infinite canvas data.](https://github.com/obsidianmd/jsoncanvas)）。太好了，这样解析文件，兼容互通就方便多了。于是，大干几天之后，“Canvas siyuan-canvas”插件诞生了。
 
 ![image](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501190639-s2lebrh.png)
 

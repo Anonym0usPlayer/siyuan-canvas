@@ -680,18 +680,23 @@ describe("canvas plugin lifecycle", () => {
     expect(dialog.element.querySelector(".siyuan-canvas__tab")).toBeTruthy()
   })
 
-  it("deduplicates recent files and respects the configured limit", async () => {
+  it("deduplicates recent files and caps them at eight", async () => {
     const plugin = new SiyuanCanvasPlugin()
 
-    await plugin.updateCanvasSettings({ recentFilesLimit: 2 })
-    await plugin.rememberRecentCanvas("/data/storage/siyuan-canvas/one.canvas")
-    await plugin.rememberRecentCanvas("/data/storage/siyuan-canvas/two.canvas")
-    await plugin.rememberRecentCanvas("/data/storage/siyuan-canvas/three.canvas")
+    for (const name of ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]) {
+      await plugin.rememberRecentCanvas(`/data/storage/siyuan-canvas/${name}.canvas`)
+    }
     await plugin.rememberRecentCanvas("/data/storage/siyuan-canvas/two.canvas")
 
     expect(plugin.getRecentCanvasFiles().map(item => item.path)).toEqual([
       "/data/storage/siyuan-canvas/two.canvas",
-      "/data/storage/siyuan-canvas/three.canvas",
+      "/data/storage/siyuan-canvas/ten.canvas",
+      "/data/storage/siyuan-canvas/nine.canvas",
+      "/data/storage/siyuan-canvas/eight.canvas",
+      "/data/storage/siyuan-canvas/seven.canvas",
+      "/data/storage/siyuan-canvas/six.canvas",
+      "/data/storage/siyuan-canvas/five.canvas",
+      "/data/storage/siyuan-canvas/four.canvas",
     ])
   })
 
@@ -706,23 +711,18 @@ describe("canvas plugin lifecycle", () => {
 
     const colorThemeSelect = setting.items[0].createActionElement() as HTMLSelectElement
     const defaultDirectoryInput = setting.items[1].createActionElement() as HTMLInputElement
-    const recentFilesLimitInput = setting.items[2].createActionElement() as HTMLInputElement
-    const detectExternalChangesInput = setting.items[3].createActionElement() as HTMLInputElement
-    const showCanvasThumbnailsInput = setting.items[4].createActionElement() as HTMLInputElement
-    const showNodeHeaderInput = setting.items[5].createActionElement() as HTMLInputElement
-    const showDragAlignmentGuidesInput = setting.items[6].createActionElement() as HTMLInputElement
+    const detectExternalChangesInput = setting.items[2].createActionElement() as HTMLInputElement
+    const showCanvasThumbnailsInput = setting.items[3].createActionElement() as HTMLInputElement
+    const showNodeHeaderInput = setting.items[4].createActionElement() as HTMLInputElement
+    const showDragAlignmentGuidesInput = setting.items[5].createActionElement() as HTMLInputElement
 
     expect(colorThemeSelect.value).toBe("classic")
     expect(defaultDirectoryInput.value).toBe("/data/storage/petal/siyuan-canvas")
-    expect(recentFilesLimitInput.value).toBe("8")
+    expect(detectExternalChangesInput.dataset.settingKey).toBe("detectExternalChanges")
     expect(detectExternalChangesInput.checked).toBe(true)
     expect(showCanvasThumbnailsInput.checked).toBe(false)
     expect(showNodeHeaderInput.checked).toBe(true)
     expect(showDragAlignmentGuidesInput.checked).toBe(false)
-
-    recentFilesLimitInput.value = "1"
-    recentFilesLimitInput.dispatchEvent(new Event("change"))
-    await Promise.resolve()
 
     detectExternalChangesInput.checked = false
     detectExternalChangesInput.dispatchEvent(new Event("change"))
@@ -746,7 +746,6 @@ describe("canvas plugin lifecycle", () => {
       presentationAutoRatio: true,
       presentationMaskOpacity: 60,
       presentationStyle: "zoom",
-      recentFilesLimit: 1,
       showCanvasThumbnails: true,
       showDragAlignmentGuides: false,
       showNodeHeader: true,
@@ -766,7 +765,6 @@ describe("canvas plugin lifecycle", () => {
       ],
       settings: {
         detectExternalChanges: false,
-        recentFilesLimit: 3,
       },
       ui: {
         inspectorSections: {
@@ -793,7 +791,6 @@ describe("canvas plugin lifecycle", () => {
       presentationAutoRatio: true,
       presentationMaskOpacity: 60,
       presentationStyle: "zoom",
-      recentFilesLimit: 3,
       showCanvasThumbnails: false,
       showDragAlignmentGuides: false,
       showNodeHeader: true,
@@ -817,9 +814,24 @@ describe("canvas plugin lifecycle", () => {
       },
     })
     expect(plugin.addTab).toHaveBeenCalledTimes(1)
-    expect(plugin.addTopBar).toHaveBeenCalledTimes(1)
+    expect(plugin.addTopBar).not.toHaveBeenCalled()
     expect(plugin.addCommand).toHaveBeenCalledTimes(4)
     expect(plugin.addIcons).toHaveBeenCalledTimes(1)
+  })
+
+  it("registers a dedicated letter C icon for the dock while keeping the canvas tab icon", async () => {
+    const plugin = new SiyuanCanvasPlugin()
+    await plugin.onload()
+
+    expect(plugin.docks).toHaveLength(1)
+    expect(plugin.docks[0].config.icon).toBe("iconCanvasDock")
+
+    expect(plugin.icons).toHaveLength(1)
+    const sprite = plugin.icons[0]
+    expect(sprite).toContain('<symbol id="iconCanvasDock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">')
+    expect(sprite).toContain('id="iconCanvasTab"')
+    expect(sprite).toContain('d="M19.37 6.84A9 9 0 1 0 19.37 17.16"')
+    expect(sprite).toContain('stroke="currentColor"')
   })
 
   it("updates persisted inspector section UI state", async () => {
@@ -884,10 +896,10 @@ describe("canvas plugin lifecycle", () => {
     expect(slashItem.id).toBe("insertCanvasEmbed")
     expect(slashItem.filter).toContain("insertCanvasEmbed")
     expect(slashItem.filter).toContain("插入 Canvas 预览")
-    expect(slashItem.filter).toContain("无界：插入 Canvas 预览")
+    expect(slashItem.filter).toContain("Canvas：插入 Canvas 预览")
     expect(slashItem.filter).toContain("canvas")
     expect(slashItem.html).toContain("iconCanvasTab")
-    expect(slashItem.html).toContain("无界：插入 Canvas 预览")
+    expect(slashItem.html).toContain("Canvas：插入 Canvas 预览")
 
     // Test callback execution
     const canvasRaw = JSON.stringify({

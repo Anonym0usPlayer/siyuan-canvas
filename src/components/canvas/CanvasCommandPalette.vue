@@ -103,6 +103,8 @@ const props = defineProps<{
   open: boolean
   editor: PaletteEditor
   t: (key: string, replacements?: Record<string, number | string>) => string
+  exportPng?: () => void
+  showHelp?: () => void
 }>()
 
 const emit = defineEmits<{ (event: "close"): void }>()
@@ -135,6 +137,8 @@ const commandItems = computed<PaletteItem[]>(() => {
     { id: "cmd:open", kind: "command", title: props.t("toolbarOpen"), keywords: ["open", "import", "打开"], run: () => e.triggerImport() },
     { id: "cmd:save", kind: "command", title: props.t("toolbarSaveAs"), keywords: ["save", "save as", "保存", "另存为"], shortcut: `${accel}+S`, run: () => e.save() },
     { id: "cmd:export", kind: "command", title: props.t("toolbarExport"), keywords: ["export", "导出"], run: () => e.exportCanvas() },
+    ...(props.exportPng ? [{ id: "cmd:export-png", kind: "command" as const, title: props.t("pngExportDialogTitle"), keywords: ["png", "image", "导出图片", "图片"], run: () => props.exportPng!() }] : []),
+    ...(props.showHelp ? [{ id: "cmd:help", kind: "command" as const, title: props.t("helpDialogTitle"), keywords: ["help", "shortcut", "帮助", "快捷键"], run: () => props.showHelp!() }] : []),
     ...(e.undo ? [{ id: "cmd:undo", kind: "command" as const, title: props.t("toolbarUndo"), keywords: ["undo", "撤销"], shortcut: `${accel}+Z`, run: () => e.undo!() }] : []),
     ...(e.redo ? [{ id: "cmd:redo", kind: "command" as const, title: props.t("toolbarRedo"), keywords: ["redo", "重做"], shortcut: `${accel}+Y`, run: () => e.redo!() }] : []),
     { id: "cmd:zoom-in", kind: "command", title: props.t("toolbarZoomIn"), keywords: ["zoom in", "放大"], shortcut: "Shift++", run: () => e.zoomIn() },

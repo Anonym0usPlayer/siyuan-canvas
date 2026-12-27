@@ -25,6 +25,7 @@ import {
   updateCanvasPluginUiState,
 } from "@/canvas/plugin-data"
 import { openCanvasPluginSettingsPanel } from "@/canvas/plugin-settings-panel"
+import { canvasAiConfigFromSettings, tryResolveCanvasAiConfig } from "@/canvas/ai-protocol"
 import { detectCanvasPluginRuntime } from "@/canvas/plugin-runtime"
 import { openTextInputDialog } from "@/canvas/text-input-dialog"
 import { openCanvasFilePickerDialog } from "@/canvas/canvas-file-picker-dialog"
@@ -34,9 +35,10 @@ import {
   registerCanvasEditorTab,
 } from "@/canvas/plugin-tabs"
 import {
+  CANVAS_DOCK_ICON_BODY,
+  CANVAS_DOCK_ICON_ID,
   CANVAS_TAB_ICON_BODY,
   CANVAS_TAB_ICON_ID,
-  TOPBAR_ICON_SVG,
 } from "@/icons"
 import { createCanvasI18n } from "@/i18n/canvas"
 import { getCanvasFileName } from "@/canvas/use-canvas-editor-shared"
@@ -147,7 +149,7 @@ export default class SiyuanCanvasPlugin extends Plugin {
     this.isElectron = runtime.isElectron
 
     bindPlugin(this)
-    this.addIcons(`<symbol id="${CANVAS_TAB_ICON_ID}" viewBox="0 0 48 48">${CANVAS_TAB_ICON_BODY}</symbol>`)
+    this.addIcons(`<symbol id="${CANVAS_TAB_ICON_ID}" viewBox="0 0 48 48">${CANVAS_TAB_ICON_BODY}</symbol><symbol id="${CANVAS_DOCK_ICON_ID}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${CANVAS_DOCK_ICON_BODY}</symbol>`)
     registerCanvasEditorTab(this, CANVAS_EDITOR_TAB_TYPE)
 
     const pluginInstance = this
@@ -155,7 +157,7 @@ export default class SiyuanCanvasPlugin extends Plugin {
       config: {
         position: "RightTop",
         size: { width: 320, height: 0 },
-        icon: CANVAS_TAB_ICON_ID,
+        icon: CANVAS_DOCK_ICON_ID,
         title: this.t("canvasHelper"),
         show: false,
       },
@@ -166,14 +168,6 @@ export default class SiyuanCanvasPlugin extends Plugin {
       },
       destroy(this: any) {
         unmountCanvasDockApp(this.element)
-      },
-    })
-
-    this.addTopBar({
-      icon: TOPBAR_ICON_SVG,
-      title: this.t("addTopBarIcon"),
-      callback: () => {
-        void this.openCanvasTab()
       },
     })
 
@@ -231,7 +225,7 @@ export default class SiyuanCanvasPlugin extends Plugin {
         filter: [
           "insertCanvasEmbed",
           "插入 Canvas 预览",
-          "无界：插入 Canvas 预览",
+          "Canvas：插入 Canvas 预览",
           "charucanvas",
           "cr",
           "canvas",
@@ -354,19 +348,34 @@ export default class SiyuanCanvasPlugin extends Plugin {
   public registerToApiSwitch(): void {
     if ((window as any).siyuanApiSwitch) {
       const settings = this.canvasData.settings
-      const localConfig = {
-        provider: settings.aiProvider || "openai",
-        baseUrl: settings.aiBaseUrl || "",
-        apiKey: settings.aiApiKey || "",
-        model: settings.aiModel || "",
-        models: settings.aiModels ? settings.aiModels.split(",").map((m: string) => m.trim()).filter(Boolean) : [],
-        requestTimeoutSeconds: settings.aiRequestTimeoutSeconds ?? 30,
-        temperature: settings.aiTemperature ?? 0.7,
-        maxTokens: settings.aiMaxTokens ?? 4096,
-      }
+      const resolved = tryResolveCanvasAiConfig(canvasAiConfigFromSettings(settings))
+      const models = settings.aiModels ? settings.aiModels.split(",").map((m: string) => m.trim()).filter(Boolean) : []
+      const localConfig = resolved
+        ? {
+            provider: resolved.provider,
+            protocol: resolved.protocol,
+            baseUrl: resolved.baseUrl,
+            apiKey: resolved.apiKey,
+            model: resolved.model,
+            models: models.length > 0 ? models : [resolved.model],
+            requestTimeoutSeconds: resolved.requestTimeoutSeconds,
+            temperature: resolved.temperature,
+            maxTokens: resolved.maxTokens,
+            headers: resolved.headers,
+          }
+        : {
+            provider: "openai",
+            baseUrl: "",
+            apiKey: "",
+            model: "",
+            models,
+            requestTimeoutSeconds: settings.aiRequestTimeoutSeconds ?? 30,
+            temperature: settings.aiTemperature ?? 0.7,
+            maxTokens: settings.aiMaxTokens ?? 4096,
+          }
       ;(window as any).siyuanApiSwitch.register(
         "siyuan-canvas",
-        // 显示名用内核按语言解析后的插件名（zh_CN 为「无界」），而非顶栏按钮文案 canvasHelper
+        // 显示名用内核按语言解析后的插件名（zh_CN 为「Canvas」），而非顶栏按钮文案 canvasHelper
         this.displayName || this.name,
         (config: any) => {
           this.activeAiConfig.value = config

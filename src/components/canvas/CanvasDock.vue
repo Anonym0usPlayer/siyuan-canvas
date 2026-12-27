@@ -1,253 +1,155 @@
 <template>
   <div
-    class="canvas-shell inspector"
+    class="canvas-shell inspector canvas-dock"
     style="height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;"
     @pointerdown.capture.stop
     @click="sortDropdownOpen = false; closeContextMenu()"
   >
-    <div class="inspector__content" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
-      <!-- 头部页签导航 -->
-      <div class="inspector__header" style="flex-shrink: 0;">
-        <nav
-          class="inspector__tabs"
-          role="tablist"
-          data-testid="inspector-tabs"
+    <div class="block__icons canvas-dock__header">
+      <div class="block__logo fn__flex-1 canvas-dock__logo" :title="t('canvasHelper')">
+        <span class="fn__ellipsis">{{ t('canvasHelper') }}</span>
+      </div>
+      <div class="canvas-dock__actions" role="group" :aria-label="t('canvasHelper')">
+        <button
+          class="block__icon block__icon--show ariaLabel canvas-dock__action"
+          :aria-label="t('inspectorNewCanvas')"
+          :title="t('inspectorNewCanvas')"
+          type="button"
+          @click="() => handleCreateCanvas()"
         >
-          <button
-            class="inspector__tab"
-            :class="{ 'inspector__tab--active': activeTab === 'documents' }"
-            role="tab"
-            :aria-selected="activeTab === 'documents'"
-            type="button"
-            @click="activeTab = 'documents'"
-          >
-            {{ t("inspectorTabDocuments") }}
-          </button>
-          <button
-            class="inspector__tab"
-            :class="{
-              'inspector__tab--active': activeTab === 'selection',
-              'inspector__tab--disabled': !hasActiveEditor
-            }"
-            role="tab"
-            :aria-selected="activeTab === 'selection'"
-            :disabled="!hasActiveEditor"
-            type="button"
-            @click="activeTab = 'selection'"
-          >
-            {{ t("inspectorTabSelection") }}
-          </button>
-        </nav>
+          <CanvasIcon name="new-canvas" :size="16" />
+        </button>
+        <button
+          class="block__icon block__icon--show ariaLabel canvas-dock__action"
+          :aria-label="t('inspectorNewFolder')"
+          :title="t('inspectorNewFolder')"
+          type="button"
+          @click="handleCreateFolder"
+        >
+          <CanvasIcon name="new-folder" :size="16" />
+        </button>
+        <button
+          class="block__icon block__icon--show ariaLabel canvas-dock__action"
+          :class="{ 'canvas-dock__action--active': sortDropdownOpen }"
+          :aria-label="t('inspectorSort')"
+          :title="t('inspectorSort')"
+          type="button"
+          @click.stop="sortDropdownOpen = !sortDropdownOpen"
+        >
+          <CanvasIcon name="sort" :size="16" />
+        </button>
+        <button
+          class="block__icon block__icon--show ariaLabel canvas-dock__action"
+          :aria-label="allFoldersExpanded ? t('inspectorCollapseAll') : t('inspectorExpandAll')"
+          :title="allFoldersExpanded ? t('inspectorCollapseAll') : t('inspectorExpandAll')"
+          type="button"
+          @click="handleToggleAllFolders"
+        >
+          <CanvasIcon :name="allFoldersExpanded ? 'collapse-all' : 'expand-all'" :size="16" />
+        </button>
+        <button
+          class="block__icon block__icon--show ariaLabel canvas-dock__action"
+          :aria-label="t('selectionToolbarRefresh')"
+          :title="t('selectionToolbarRefresh')"
+          type="button"
+          @click="handleRefreshWorkspace"
+        >
+          <CanvasIcon name="refresh" :size="16" />
+        </button>
       </div>
 
-      <!-- 内容展示区 -->
-      <div class="inspector__tabs-content" style="flex: 1; overflow-y: auto; min-height: 0; padding: 8px;">
-        <!-- 1. Canvas 目录树 Tab -->
-        <div v-show="activeTab === 'documents'">
-          <div class="inspector__toolbar" style="display: flex; gap: 4px; margin-bottom: 8px; justify-content: flex-end; position: relative;">
-            <button
-              class="inspector__toolbar-button canvas-icon-button"
-              :aria-label="t('inspectorNewCanvas')"
-              :data-tooltip="t('inspectorNewCanvas')"
-              type="button"
-              @click="() => handleCreateCanvas()"
-            >
-              <CanvasIcon
-                name="new-canvas"
-                :size="16"
-              />
-            </button>
-            <button
-              class="inspector__toolbar-button canvas-icon-button"
-              :aria-label="t('inspectorNewFolder')"
-              :data-tooltip="t('inspectorNewFolder')"
-              type="button"
-              @click="handleCreateFolder"
-            >
-              <CanvasIcon
-                name="new-folder"
-                :size="16"
-              />
-            </button>
-            <button
-              class="inspector__toolbar-button canvas-icon-button"
-              :class="{ 'inspector__toolbar-button--active': sortDropdownOpen }"
-              :aria-label="t('inspectorSort')"
-              :data-tooltip="t('inspectorSort')"
-              type="button"
-              @click.stop="sortDropdownOpen = !sortDropdownOpen"
-            >
-              <CanvasIcon
-                name="sort"
-                :size="16"
-              />
-            </button>
-            <button
-              class="inspector__toolbar-button canvas-icon-button"
-              :aria-label="allFoldersExpanded ? t('inspectorCollapseAll') : t('inspectorExpandAll')"
-              :data-tooltip="allFoldersExpanded ? t('inspectorCollapseAll') : t('inspectorExpandAll')"
-              type="button"
-              @click="handleToggleAllFolders"
-            >
-              <CanvasIcon
-                name="expand-all"
-                :size="16"
-              />
-            </button>
-
-            <!-- 排序下拉菜单 -->
-            <div
-              v-if="sortDropdownOpen"
-              class="inspector__sort-dropdown"
-              role="menu"
-              style="position: absolute; right: 0; top: 100%; z-index: 100;"
-              @click.stop
-            >
-              <div class="inspector__sort-dropdown-group">
-                <button
-                  :class="['inspector__sort-dropdown-item', { 'inspector__sort-dropdown-item--active': workspaceSortField === 'name' }]"
-                  type="button"
-                  @click="handleSetWorkspaceSortField('name')"
-                >{{ t('inspectorSortByName') }}</button>
-                <button
-                  :class="['inspector__sort-dropdown-item', { 'inspector__sort-dropdown-item--active': workspaceSortField === 'updated' }]"
-                  type="button"
-                  @click="handleSetWorkspaceSortField('updated')"
-                >{{ t('inspectorSortByUpdated') }}</button>
-                <button
-                  :class="['inspector__sort-dropdown-item', { 'inspector__sort-dropdown-item--active': workspaceSortField === 'created' }]"
-                  type="button"
-                  @click="handleSetWorkspaceSortField('created')"
-                >{{ t('inspectorSortByCreated') }}</button>
-              </div>
-              <div class="inspector__sort-dropdown-divider" />
-              <div class="inspector__sort-dropdown-group">
-                <button
-                  :class="['inspector__sort-dropdown-item', { 'inspector__sort-dropdown-item--active': workspaceSortDirection === 'asc' }]"
-                  type="button"
-                  @click="handleSetWorkspaceSortDirection('asc')"
-                >{{ t('inspectorSortAsc') }}</button>
-                  <button
-                  :class="['inspector__sort-dropdown-item', { 'inspector__sort-dropdown-item--active': workspaceSortDirection === 'desc' }]"
-                  type="button"
-                  @click="handleSetWorkspaceSortDirection('desc')"
-                >{{ t('inspectorSortDesc') }}</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 大纲文件树部分 -->
-          <section class="inspector__section">
-            <button
-              class="inspector__section-toggle"
-              type="button"
-              @click="toggleInspectorSection('document')"
-            >
-              <h2>{{ t("inspectorDocument") }}</h2>
-              <CanvasIcon
-                name="chevron-right"
-                class="inspector__section-chevron"
-                :class="{'inspector__section-chevron--expanded': inspectorSectionState.document}"
-              />
-            </button>
-            <div
-              v-show="inspectorSectionState.document"
-              data-testid="inspector-section-document-body"
-            >
-              <CanvasWorkspaceTree
-                v-if="workspaceDocuments.length"
-                :workspace-documents="workspaceDocuments"
-                :expanded-folders="workspaceExpandedFolders"
-                :current-file-path="activeEditorFilePath"
-                :drag-over-folder-path="dragOverFolderPath"
-                :delete-title="t('selectionToolbarDelete')"
-                @toggle-folder="handleToggleFolder"
-                @open-file="handleOpenFile"
-                @delete-document="handleDeleteDocument"
-                @context-menu="onContextMenu"
-                @root-drop="onRootDrop"
-                @folder-drag-over="onFolderDragOver"
-                @folder-drag-enter="onFolderDragEnter"
-                @folder-drag-leave="onFolderDragLeave"
-                @folder-drop="onFolderDrop"
-                @file-drag-start="onFileDragStart"
-                @drag-end="onDragEnd"
-              />
-              <p v-else class="workspace-tree__empty" style="text-align: center; color: var(--b3-theme-label); padding: 16px;">
-                {{ t("inspectorNoWorkspaceCanvasFiles") }}<br>
-                <code>{{ defaultCanvasDirectory }}/</code>
-              </p>
-            </div>
-          </section>
-
-          <!-- 最近文档历史模块 -->
-          <section class="inspector__section">
-            <button
-              class="inspector__section-toggle"
-              type="button"
-              @click="toggleInspectorSection('recent')"
-            >
-              <h2>{{ t("inspectorRecent") }}</h2>
-              <CanvasIcon
-                name="chevron-right"
-                class="inspector__section-chevron"
-                :class="{'inspector__section-chevron--expanded': inspectorSectionState.recent}"
-              />
-            </button>
-            <div v-show="inspectorSectionState.recent">
-              <div
-                v-if="recentFiles.length"
-                class="recent-list"
-              >
-                <div
-                  v-for="recent in recentFiles"
-                  :key="recent.path"
-                  class="recent-list__item"
-                  :title="recent.path"
-                >
-                  <button
-                    class="recent-list__item-open"
-                    type="button"
-                    @click="handleOpenRecentFile(recent)"
-                  >
-                    <CanvasIcon
-                      class="recent-list__item-icon"
-                      name="canvas-file"
-                      :size="14"
-                    />
-                    <span class="workspace-tree__name">{{ recent.title }}</span>
-                  </button>
-                  <button
-                    class="recent-list__item-delete canvas-icon-button"
-                    :aria-label="t('selectionToolbarDelete')"
-                    :data-tooltip="t('selectionToolbarDelete')"
-                    type="button"
-                    @click.stop="handleRemoveRecentFileRecord(recent.path)"
-                  >
-                    <CanvasIcon name="close" :size="12" />
-                  </button>
-                </div>
-              </div>
-              <p v-else class="workspace-tree__empty" style="text-align: center; color: var(--b3-theme-label); padding: 16px;">
-                {{ t("inspectorNoRecentWorkspaceFiles") }}
-              </p>
-            </div>
-          </section>
+      <div
+        v-if="sortDropdownOpen"
+        class="canvas-dock__sort-menu"
+        role="menu"
+        @click.stop
+      >
+        <div class="canvas-dock__sort-group">
+          <button
+            class="canvas-dock__sort-item"
+            :class="{ 'canvas-dock__sort-item--active': workspaceSortField === 'name' }"
+            role="menuitemradio"
+            :aria-checked="workspaceSortField === 'name'"
+            type="button"
+            @click="handleSetWorkspaceSortField('name')"
+          >
+            {{ t('inspectorSortByName') }}
+          </button>
+          <button
+            class="canvas-dock__sort-item"
+            :class="{ 'canvas-dock__sort-item--active': workspaceSortField === 'updated' }"
+            role="menuitemradio"
+            :aria-checked="workspaceSortField === 'updated'"
+            type="button"
+            @click="handleSetWorkspaceSortField('updated')"
+          >
+            {{ t('inspectorSortByUpdated') }}
+          </button>
+          <button
+            class="canvas-dock__sort-item"
+            :class="{ 'canvas-dock__sort-item--active': workspaceSortField === 'created' }"
+            role="menuitemradio"
+            :aria-checked="workspaceSortField === 'created'"
+            type="button"
+            @click="handleSetWorkspaceSortField('created')"
+          >
+            {{ t('inspectorSortByCreated') }}
+          </button>
         </div>
-
-        <!-- 2. 元素属性 Tab -->
-        <div v-show="activeTab === 'selection'">
-          <CanvasInspector
-            v-if="hasActiveEditor"
-            :editor="(activeEditor as Record<string, unknown>)"
-            :get-side-label="getSideLabel"
-            :t="t"
-          />
-          <div v-else class="dock-empty-tip" style="text-align: center; color: var(--b3-theme-label); padding: 32px 16px;">
-            {{ t("dockEmptySelectionTip") }}
-          </div>
+        <div class="canvas-dock__sort-divider" />
+        <div class="canvas-dock__sort-group">
+          <button
+            class="canvas-dock__sort-item"
+            :class="{ 'canvas-dock__sort-item--active': workspaceSortDirection === 'asc' }"
+            role="menuitemradio"
+            :aria-checked="workspaceSortDirection === 'asc'"
+            type="button"
+            @click="handleSetWorkspaceSortDirection('asc')"
+          >
+            {{ t('inspectorSortAsc') }}
+          </button>
+          <button
+            class="canvas-dock__sort-item"
+            :class="{ 'canvas-dock__sort-item--active': workspaceSortDirection === 'desc' }"
+            role="menuitemradio"
+            :aria-checked="workspaceSortDirection === 'desc'"
+            type="button"
+            @click="handleSetWorkspaceSortDirection('desc')"
+          >
+            {{ t('inspectorSortDesc') }}
+          </button>
         </div>
       </div>
+    </div>
+
+    <div class="canvas-dock__body">
+      <CanvasWorkspaceTree
+        v-if="workspaceDocuments.length"
+        :workspace-documents="workspaceDocuments"
+        :expanded-folders="workspaceExpandedFolders"
+        :current-file-path="activeEditorFilePath"
+        :drag-over-folder-path="dragOverFolderPath"
+        :delete-title="t('selectionToolbarDelete')"
+        :rename-title="t('contextMenuRename')"
+        :copy-title="t('contextMenuCopy')"
+        @toggle-folder="handleToggleFolder"
+        @open-file="handleOpenFile"
+        @delete-document="handleDeleteDocument"
+        @rename-document="handleRenameDocument"
+        @copy-document="handleCopyDocument"
+        @context-menu="onContextMenu"
+        @root-drop="onRootDrop"
+        @folder-drag-over="onFolderDragOver"
+        @folder-drag-enter="onFolderDragEnter"
+        @folder-drag-leave="onFolderDragLeave"
+        @folder-drop="onFolderDrop"
+        @file-drag-start="onFileDragStart"
+        @drag-end="onDragEnd"
+      />
+      <p v-else class="canvas-dock__empty">
+        {{ t("inspectorNoWorkspaceCanvasFiles") }}<br>
+        <code>{{ defaultCanvasDirectory }}/</code>
+      </p>
     </div>
 
     <!-- 右键菜单 -->
@@ -340,7 +242,6 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
-  watch,
 } from "vue"
 import {
   putFile as siyuanPutFile,
@@ -353,7 +254,6 @@ import { createCanvasEditorWorkspaceTree } from "@/canvas/use-canvas-editor-work
 import { useCanvasWorkspaceContextMenu } from "@/components/canvas/use-canvas-workspace-context-menu"
 import { CanvasIcon } from "@/components/canvas/canvas-icon"
 import CanvasWorkspaceTree from "@/components/canvas/CanvasWorkspaceTree.vue"
-import CanvasInspector from "@/components/canvas/CanvasInspector.vue"
 import { createCanvasI18n } from "@/i18n/canvas"
 
 const props = defineProps<{
@@ -362,38 +262,11 @@ const props = defineProps<{
 
 const t = createCanvasI18n((props.plugin as any).i18n)
 
-// 标签页控制
-const activeTab = ref<'documents' | 'selection'>('documents')
 const sortDropdownOpen = ref(false)
 
-// 活跃画布状态绑定（仅用于高亮当前编辑文件与属性审查器展示）
+// 活跃画布状态绑定（仅用于高亮当前编辑文件）
 const activeEditor = computed(() => (props.plugin as any)?.activeEditor?.value ?? null)
-const hasActiveEditor = computed(() => !!activeEditor.value)
 const activeEditorFilePath = computed(() => activeEditor.value?.state?.filePath ?? "")
-
-// 最近文档响应式触发与本地备份数据
-const localRecentFiles = ref<any[]>([])
-
-const refreshLocalRecentFiles = () => {
-  localRecentFiles.value = (props.plugin as any).getRecentCanvasFiles?.() ?? []
-}
-
-// 展开折叠状态独立管理
-const inspectorSectionState = ref({
-  document: true,
-  recent: true,
-})
-
-const toggleInspectorSection = (section: 'document' | 'recent') => {
-  inspectorSectionState.value[section] = !inspectorSectionState.value[section]
-}
-
-// 监听活跃编辑器状态，当画布关闭时如果当前在属性页则强制切回文件树 Tab
-watch(hasActiveEditor, (newVal) => {
-  if (!newVal && activeTab.value === 'selection') {
-    activeTab.value = 'documents'
-  }
-})
 
 // === 1. 工作区文档树统一宿主管理 ===
 const workspaceTree = (props.plugin as any)?.getOrCreateWorkspaceTree
@@ -410,9 +283,7 @@ const workspaceTree = (props.plugin as any)?.getOrCreateWorkspaceTree
           activeEditor.value.state.filePath = path
         }
       },
-      refreshRecentFiles: () => {
-        refreshLocalRecentFiles()
-      },
+      refreshRecentFiles: () => {},
       promptText: openTextInputDialog,
       confirm: openConfirmDialog,
       labels: {
@@ -440,7 +311,6 @@ const workspaceExpandedFolders = computed(() => workspaceTree.expandedFolders.va
 const workspaceSortField = computed(() => workspaceTree.workspaceSortField.value)
 const workspaceSortDirection = computed(() => workspaceTree.workspaceSortDirection.value)
 const allFoldersExpanded = computed(() => workspaceTree.allFoldersExpanded.value)
-const recentFiles = computed(() => localRecentFiles.value)
 const defaultCanvasDirectory = computed(() => {
   return (props.plugin as any)?.getCanvasSettings?.()?.defaultCanvasDirectory ?? ""
 })
@@ -489,13 +359,16 @@ const handleSetWorkspaceSortDirection = (direction: 'asc' | 'desc') => {
   sortDropdownOpen.value = false
 }
 
-const handleOpenRecentFile = (recent: any) => {
-  props.plugin.openCanvasTab({ path: recent.path })
+const handleRenameDocument = (path: string) => {
+  workspaceTree.renameWorkspaceDocument(path)
 }
 
-const handleRemoveRecentFileRecord = async (path: string) => {
-  await (props.plugin as any).removeRecentCanvasFile?.(path)
-  refreshLocalRecentFiles()
+const handleCopyDocument = (path: string) => {
+  workspaceTree.copyWorkspaceDocument(path)
+}
+
+const handleRefreshWorkspace = () => {
+  void workspaceTree.refreshWorkspaceDocuments()
 }
 
 // === 4. 右键菜单 ===
@@ -545,7 +418,6 @@ function onContextMenuKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   workspaceTree.refreshWorkspaceDocuments()
-  refreshLocalRecentFiles()
   document.addEventListener("click", closeContextMenu)
   document.addEventListener("keydown", onContextMenuKeydown)
 })
@@ -632,16 +504,6 @@ const onDragEnd = () => {
   }
 }
 
-// 标签页辅助方法
-const getSideLabel = (side: any) => {
-  switch (side) {
-    case "top": return t("edgeDirectionTop") || "上"
-    case "bottom": return t("edgeDirectionBottom") || "下"
-    case "left": return t("edgeDirectionLeft") || "左"
-    case "right": return t("edgeDirectionRight") || "右"
-    default: return ""
-  }
-}
 </script>
 
 <style scoped lang="scss" src="./canvas-workspace.scss"></style>
@@ -655,63 +517,139 @@ const getSideLabel = (side: any) => {
   background: transparent;
 }
 
-/* dock 内检查器与主题面板保持一致：页签/工具栏扁平化 + 思源原生悬停色；分区卡片保留渐变过渡 */
-.layout__dockl .canvas-shell.inspector,
-.layout__dockr .canvas-shell.inspector,
-.layout__dockt .canvas-shell.inspector,
-.layout__dockb .canvas-shell.inspector {
+/* dock 内采用与思源 / KMind 侧栏一致的原生标题栏与列表样式 */
+.canvas-dock {
+  padding: 0;
+  gap: 0;
+}
+
+.layout__dockl .canvas-shell.canvas-dock,
+.layout__dockr .canvas-shell.canvas-dock,
+.layout__dockt .canvas-shell.canvas-dock,
+.layout__dockb .canvas-shell.canvas-dock {
   --canvas-text: var(--b3-theme-on-background);
   --canvas-text-muted: var(--b3-theme-on-background-light, var(--b3-theme-on-surface-light));
   --canvas-inspector-bg: transparent;
-  --canvas-inspector-section-bg: transparent;
   background: transparent;
   border-left: 0;
+}
 
-  .inspector__tabs {
-    background: transparent;
-    padding: 0;
-  }
+.canvas-dock__header {
+  position: relative;
+  gap: 4px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--b3-theme-surface-lighter, rgba(148, 163, 184, 0.18));
+}
 
-  .inspector__tab--active {
+.canvas-dock__logo {
+  min-width: 0;
+  margin: 0 4px 0 2px;
+  color: var(--b3-theme-on-background);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.canvas-dock__actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.canvas-dock__action.block__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--b3-border-radius, 6px);
+  color: var(--b3-theme-on-surface-light, var(--b3-theme-on-surface));
+  opacity: 1;
+}
+
+.canvas-dock__action.block__icon:hover {
+  color: var(--b3-theme-on-background);
+  background: var(--b3-list-icon-hover, var(--b3-list-hover));
+}
+
+.canvas-dock__action--active.block__icon {
+  color: var(--b3-theme-on-background);
+  background: var(--b3-list-icon-hover, var(--b3-list-hover));
+}
+
+.canvas-dock__body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0 8px;
+}
+
+.canvas-dock__empty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--b3-theme-on-surface-light, var(--canvas-text-muted));
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.canvas-dock__empty code {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--canvas-code-bg);
+  font-size: 11px;
+}
+
+.canvas-dock__sort-menu {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  z-index: 100;
+  min-width: 168px;
+  padding: 4px 0;
+  border: 1px solid var(--b3-border-color);
+  border-radius: var(--b3-border-radius, 8px);
+  background: var(--b3-theme-surface);
+  box-shadow: var(--b3-dialog-shadow, 0 4px 16px rgba(0, 0, 0, 0.16));
+}
+
+.canvas-dock__sort-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-dock__sort-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--b3-border-color);
+}
+
+.canvas-dock__sort-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--b3-theme-on-surface);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+
+  &:hover {
     background: var(--b3-list-hover);
     color: var(--b3-theme-on-background);
-    box-shadow: none;
-
-    &::after {
-      display: none;
-    }
   }
 
-  .inspector__toolbar-button {
-    background: transparent;
-
-    &:hover {
-      background: var(--b3-list-hover);
-    }
-  }
-
-  .inspector__toolbar-button--active {
-    background: var(--canvas-accent-soft);
-  }
-
-  .inspector__section-toggle,
-  :deep(.inspector__section-toggle) {
-    background: transparent;
-
-    &:hover {
-      background: var(--b3-list-hover);
-    }
-  }
-
-  .inspector__section-chevron,
-  :deep(.inspector__section-chevron) {
-    background: transparent;
-  }
-
-  .recent-list__item:hover,
-  :deep(.workspace-tree__file:hover),
-  :deep(.workspace-tree__folder-header:hover) {
-    background: var(--b3-list-hover);
+  &--active {
+    color: var(--b3-theme-on-background);
+    font-weight: 600;
   }
 }
 </style>

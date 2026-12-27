@@ -2,8 +2,22 @@ import type { CanvasColorThemeId } from "@/canvas/canvas-color-themes"
 import type { Setting } from "siyuan"
 import type { CanvasPluginSettings } from "@/canvas/plugin-data"
 import type { CanvasI18nTranslator } from "@/canvas/use-canvas-editor-shared"
+import type { CanvasAiProtocol } from "@/canvas/ai-protocol"
 
 import { CANVAS_COLOR_THEMES } from "@/canvas/canvas-color-themes"
+import {
+  CANVAS_AI_PROTOCOLS,
+  SIYUAN_AI_FOLLOW_AGENT,
+  SIYUAN_AI_FOLLOW_EDITOR,
+  canvasAiConfigFromSettings,
+  getSiyuanAiProviderLabel,
+  getSiyuanAiProviders,
+  isCanvasAiProtocol,
+  listCanvasAiModels,
+  resolveCanvasAiConfig,
+  testCanvasAiConnection,
+  tryResolveCanvasAiConfig,
+} from "@/canvas/ai-protocol"
 
 let activeSettingsAiConfigCleanup: (() => void) | null = null
 
@@ -44,6 +58,182 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
     onSettingsChanged?.()
   }
 
+  let aiFetchModelsButton: HTMLButtonElement | null = null
+  let aiTestConnectionButton: HTMLButtonElement | null = null
+  let aiModelInput: HTMLInputElement | null = null
+  let aiModelDatalist: HTMLDataListElement | null = null
+  let aiActionStatus: HTMLElement | null = null
+  let aiActionAbortController: AbortController | null = null
+  let aiActionRunning = false
+
+  const findSettingRow = (el: HTMLElement): HTMLElement => {
+    let node: HTMLElement = el
+    while (node.parentElement) {
+      const parent = node.parentElement
+      if (
+        parent.classList.contains("siyuan-canvas-settings-details-content")
+        || parent.classList.contains("b3-dialog__content")
+        || parent === document.body
+      ) {
+        return node
+      }
+      node = parent
+    }
+    return node
+  }
+
+  const setSettingRowHidden = (el: HTMLElement | null, hidden: boolean) => {
+    if (!el) return
+    const row = findSettingRow(el)
+    if (hidden) {
+      row.style.setProperty("display", "none", "important")
+    }
+    else {
+      row.style.removeProperty("display")
+    }
+  }
+
+  const getDisplayedAiProtocol = (controlled: boolean, config: any): CanvasAiProtocol => {
+    if (controlled && config?.protocol && isCanvasAiProtocol(config.protocol)) {
+      return config.protocol
+    }
+    return draft.aiProtocol
+  }
+
+  const syncAiProtocolFields = (controlled = Boolean(isAiControlled?.()), config: any = activeAiConfig) => {
+    const protocol = getDisplayedAiProtocol(controlled, config)
+    const isSiyuan = protocol === "siyuan"
+    const baseUrlEl = document.querySelector('[data-setting-key="aiBaseUrl"]') as HTMLInputElement | null
+    const apiKeyEl = document.querySelector('[data-setting-key="aiApiKey"]') as HTMLInputElement | null
+    const providerEl = document.querySelector('[data-setting-key="aiSiyuanProvider"]') as HTMLSelectElement | null
+
+    for (const el of [baseUrlEl, apiKeyEl]) {
+      if (!el) continue
+      setSettingRowHidden(el, isSiyuan)
+      el.disabled = controlled || isSiyuan
+    }
+    if (providerEl) {
+      setSettingRowHidden(providerEl, !isSiyuan)
+      providerEl.disabled = controlled || !isSiyuan
+      if (!controlled) {
+        providerEl.value = draft.aiSiyuanProvider
+      }
+    }
+
+    const followMode = isSiyuan
+      && (draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_EDITOR || draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_AGENT)
+    if (aiModelInput) {
+      aiModelInput.disabled = controlled || followMode
+      if (controlled) {
+        aiModelInput.value = config?.model || ""
+      }
+      else if (followMode) {
+        const resolved = tryResolveCanvasAiConfig(canvasAiConfigFromSettings(draft))
+        aiModelInput.value = resolved?.model || ""
+      }
+      else {
+        aiModelInput.value = draft.aiModel || ""
+      }
+    }
+    if (aiFetchModelsButton) aiFetchModelsButton.disabled = controlled || aiActionRunning
+    if (aiTestConnectionButton) aiTestConnectionButton.disabled = controlled || aiActionRunning
+  }
+
+  const setAiActionStatus = (text: string, kind: "success" | "error" | "info" | "" = "") => {
+    if (!aiActionStatus) return
+    aiActionStatus.textContent = text
+    aiActionStatus.dataset.kind = kind
+  }
+
+  const setAiActionLoading = (loading: boolean, action: "fetch" | "test" | null = null) => {
+    aiActionRunning = loading
+    const controlled = Boolean(isAiControlled?.())
+    if (aiFetchModelsButton) {
+      aiFetchModelsButton.disabled = controlled || loading
+      aiFetchModelsButton.textContent = loading && action === "fetch"
+        ? (t("settingsAiFetchModelsLoading" as any) || "获取中…")
+        : (t("settingsAiFetchModels" as any) || "获取模型列表")
+    }
+    if (aiTestConnectionButton) {
+      aiTestConnectionButton.disabled = controlled || loading
+      aiTestConnectionButton.textContent = loading && action === "test"
+        ? (t("settingsAiTestingConnection" as any) || "测试中…")
+        : (t("settingsAiTestConnection" as any) || "测试连接")
+    }
+  }
+
+  const runAiFetchModels = async () => {
+    if (aiActionRunning) return
+    setAiActionStatus("")
+    setAiActionLoading(true, "fetch")
+    const controller = new AbortController()
+    aiActionAbortController = controller
+    try {
+      const names = await listCanvasAiModels(canvasAiConfigFromSettings(draft), controller.signal)
+      if (names.length === 0) {
+        setAiActionStatus(t("settingsAiNoModels" as any) || "未获取到模型", "error")
+        return
+      }
+      draft.aiModels = names.join(", ")
+      if (aiModelDatalist) {
+        aiModelDatalist.innerHTML = ""
+        for (const name of names) {
+          const option = document.createElement("option")
+          option.value = name
+          aiModelDatalist.appendChild(option)
+        }
+      }
+      const followMode = draft.aiProtocol === "siyuan"
+        && (draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_EDITOR || draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_AGENT)
+      if (!followMode && aiModelInput && !aiModelInput.value.trim()) {
+        draft.aiModel = names[0]
+        aiModelInput.value = names[0]
+      }
+      await saveDraft()
+      setAiActionStatus(
+        (t("settingsAiFetchSuccess" as any) || "已获取 {count} 个模型").replace("{count}", String(names.length)),
+        "success",
+      )
+    }
+    catch (err: any) {
+      if (!controller.signal.aborted) {
+        setAiActionStatus(
+          (t("settingsAiFetchFailed" as any) || "获取模型列表失败：{error}").replace("{error}", err?.message || String(err)),
+          "error",
+        )
+      }
+    }
+    finally {
+      aiActionAbortController = null
+      setAiActionLoading(false)
+    }
+  }
+
+  const runAiTestConnection = async () => {
+    if (aiActionRunning) return
+    setAiActionStatus("")
+    setAiActionLoading(true, "test")
+    const controller = new AbortController()
+    aiActionAbortController = controller
+    try {
+      const config = resolveCanvasAiConfig(canvasAiConfigFromSettings(draft))
+      await testCanvasAiConnection(config, controller.signal)
+      setAiActionStatus(t("settingsAiTestSuccess" as any) || "连接成功", "success")
+    }
+    catch (err: any) {
+      if (!controller.signal.aborted) {
+        setAiActionStatus(
+          (t("settingsAiTestFailed" as any) || "连接失败：{error}").replace("{error}", err?.message || String(err)),
+          "error",
+        )
+      }
+    }
+    finally {
+      aiActionAbortController = null
+      setAiActionLoading(false)
+    }
+  }
+
   setting.addItem({
     title: t("settingsColorThemeTitle"),
     description: t("settingsColorThemeDescription"),
@@ -77,26 +267,6 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       input.type = "text"
       input.value = draft.defaultCanvasDirectory
       input.disabled = true
-      return input
-    },
-  })
-  setting.addItem({
-    title: t("settingsRecentCanvasFileLimitTitle"),
-    description: t("settingsRecentCanvasFileLimitDescription"),
-    createActionElement: () => {
-      const input = document.createElement("input")
-      input.dataset.settingKey = "recentFilesLimit"
-      input.className = "b3-text-field fn__flex-center"
-      input.type = "number"
-      input.min = "1"
-      input.max = "20"
-      input.value = draft.recentFilesLimit.toString()
-      input.addEventListener("change", () => {
-        const nextValue = Number.parseInt(input.value, 10)
-        draft.recentFilesLimit = Number.isNaN(nextValue) ? 8 : Math.min(20, Math.max(1, nextValue))
-        input.value = draft.recentFilesLimit.toString()
-        void saveDraft()
-      })
       return input
     },
   })
@@ -315,22 +485,75 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   })
 
   setting.addItem({
-    title: t("settingsAiProviderTitle" as any) || "API 提供商",
-    description: t("settingsAiProviderDescription" as any) || "大模型 API 提供商名称，例如 openai",
+    title: t("settingsAiProtocolTitle" as any) || "协议",
+    description: "",
     createActionElement: () => {
-      const input = document.createElement("input")
-      input.dataset.settingKey = "aiProvider"
-      input.className = "b3-text-field fn__flex-center"
-      input.type = "text"
-      input.value = isControlled && activeAiConfig ? (activeAiConfig.provider || "openai") : (draft.aiProvider || "openai")
-      input.disabled = isControlled
+      const select = document.createElement("select")
+      select.dataset.settingKey = "aiProtocol"
+      select.className = "b3-select fn__flex-center"
+      const protocolLabels: Record<CanvasAiProtocol, string> = {
+        "siyuan": t("settingsAiProtocolSiyuan" as any) || "使用思源设置中供应商",
+        "openai": t("settingsAiProtocolOpenai" as any) || "Chat Completions API",
+        "openai-responses": t("settingsAiProtocolOpenaiResponses" as any) || "Responses API",
+        "anthropic-messages": t("settingsAiProtocolAnthropicMessages" as any) || "Anthropic Messages API",
+        "gemini-interactions": t("settingsAiProtocolGeminiInteractions" as any) || "Gemini Interactions API",
+      }
+      for (const protocol of CANVAS_AI_PROTOCOLS) {
+        const option = document.createElement("option")
+        option.value = protocol
+        option.textContent = protocolLabels[protocol]
+        select.appendChild(option)
+      }
+      select.value = isControlled && activeAiConfig && isCanvasAiProtocol(activeAiConfig.protocol)
+        ? activeAiConfig.protocol
+        : draft.aiProtocol
+      select.disabled = isControlled
       if (!isControlled) {
-        input.addEventListener("change", () => {
-          draft.aiProvider = input.value.trim()
+        select.addEventListener("change", () => {
+          draft.aiProtocol = select.value as CanvasAiProtocol
           void saveDraft()
+          syncAiProtocolFields(false, null)
         })
       }
-      return input
+      return select
+    },
+  })
+  setting.addItem({
+    title: t("settingsAiSiyuanProviderTitle" as any) || "供应商",
+    description: "",
+    createActionElement: () => {
+      const select = document.createElement("select")
+      select.dataset.settingKey = "aiSiyuanProvider"
+      select.className = "b3-select fn__flex-center"
+      const placeholder = document.createElement("option")
+      placeholder.value = ""
+      placeholder.textContent = t("settingsAiSiyuanProviderPlaceholder" as any) || "请选择供应商"
+      select.appendChild(placeholder)
+      const followEditor = document.createElement("option")
+      followEditor.value = SIYUAN_AI_FOLLOW_EDITOR
+      followEditor.textContent = t("settingsAiSiyuanProviderFollowEditor" as any) || "跟随编辑器默认"
+      select.appendChild(followEditor)
+      const followAgent = document.createElement("option")
+      followAgent.value = SIYUAN_AI_FOLLOW_AGENT
+      followAgent.textContent = t("settingsAiSiyuanProviderFollowAgent" as any) || "跟随智能体默认"
+      select.appendChild(followAgent)
+      for (const provider of getSiyuanAiProviders()) {
+        const option = document.createElement("option")
+        option.value = provider.id || ""
+        option.textContent = getSiyuanAiProviderLabel(provider)
+        select.appendChild(option)
+      }
+      select.value = isControlled ? "" : (draft.aiSiyuanProvider || "")
+      select.disabled = isControlled
+      if (!isControlled) {
+        select.addEventListener("change", () => {
+          draft.aiSiyuanProvider = select.value
+          draft.aiModel = ""
+          void saveDraft()
+          syncAiProtocolFields(false, null)
+        })
+      }
+      return select
     },
   })
   setting.addItem({
@@ -373,40 +596,71 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   })
   setting.addItem({
     title: t("settingsAiModelTitle" as any) || "模型名称",
-    description: t("settingsAiModelDescription" as any) || "当前使用的大模型名称，例如 gpt-4o",
+    description: t("settingsAiModelDescription" as any) || "当前使用的大语言模型名称，例如 gpt-4o",
     createActionElement: () => {
+      const field = document.createElement("div")
+      field.className = "siyuan-canvas-ai-model-field"
+
+      const row = document.createElement("div")
+      row.className = "siyuan-canvas-ai-model-row"
+
       const input = document.createElement("input")
       input.dataset.settingKey = "aiModel"
       input.className = "b3-text-field fn__flex-center"
       input.type = "text"
+      input.placeholder = "如 gpt-4o-mini"
+      input.setAttribute("list", "siyuan-canvas-ai-model-list")
       input.value = isControlled && activeAiConfig ? (activeAiConfig.model || "") : (draft.aiModel || "")
       input.disabled = isControlled
+      aiModelInput = input
+
+      const datalist = document.createElement("datalist")
+      datalist.id = "siyuan-canvas-ai-model-list"
+      for (const name of (draft.aiModels || "").split(",").map(item => item.trim()).filter(Boolean)) {
+        const option = document.createElement("option")
+        option.value = name
+        datalist.appendChild(option)
+      }
+      aiModelDatalist = datalist
+
       if (!isControlled) {
         input.addEventListener("change", () => {
           draft.aiModel = input.value.trim()
           void saveDraft()
         })
       }
-      return input
-    },
-  })
-  setting.addItem({
-    title: t("settingsAiModelsTitle" as any) || "可选模型列表",
-    description: t("settingsAiModelsDescription" as any) || "逗号分隔的候选模型列表",
-    createActionElement: () => {
-      const input = document.createElement("input")
-      input.dataset.settingKey = "aiModels"
-      input.className = "b3-text-field fn__flex-center"
-      input.type = "text"
-      input.value = isControlled && activeAiConfig ? (Array.isArray(activeAiConfig.models) ? activeAiConfig.models.join(", ") : (activeAiConfig.model || "")) : (draft.aiModels || "")
-      input.disabled = isControlled
-      if (!isControlled) {
-        input.addEventListener("change", () => {
-          draft.aiModels = input.value.trim()
-          void saveDraft()
-        })
-      }
-      return input
+
+      const fetchButton = document.createElement("button")
+      fetchButton.type = "button"
+      fetchButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      fetchButton.dataset.aiAction = "fetch-models"
+      fetchButton.textContent = t("settingsAiFetchModels" as any) || "获取模型列表"
+      fetchButton.disabled = isControlled
+      fetchButton.addEventListener("click", () => { void runAiFetchModels() })
+      aiFetchModelsButton = fetchButton
+
+      const testButton = document.createElement("button")
+      testButton.type = "button"
+      testButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      testButton.dataset.aiAction = "test-connection"
+      testButton.textContent = t("settingsAiTestConnection" as any) || "测试连接"
+      testButton.disabled = isControlled
+      testButton.addEventListener("click", () => { void runAiTestConnection() })
+      aiTestConnectionButton = testButton
+
+      row.appendChild(input)
+      row.appendChild(fetchButton)
+      row.appendChild(testButton)
+      field.appendChild(row)
+      field.appendChild(datalist)
+
+      const status = document.createElement("div")
+      status.className = "siyuan-canvas-ai-status"
+      status.dataset.kind = ""
+      aiActionStatus = status
+      field.appendChild(status)
+
+      return field
     },
   })
   setting.addItem({
@@ -585,6 +839,7 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   })
 
   setting.open(pluginName)
+  syncAiProtocolFields(isControlled, activeAiConfig)
 
   let retryCount = 0
   const tryCategorize = () => {
@@ -615,16 +870,22 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       return
     }
 
-    const providerEl = document.querySelector('[data-setting-key="aiProvider"]') as HTMLInputElement | null
+    const protocolEl = document.querySelector('[data-setting-key="aiProtocol"]') as HTMLSelectElement | null
+    const providerEl = document.querySelector('[data-setting-key="aiSiyuanProvider"]') as HTMLSelectElement | null
     const apiKeyEl = document.querySelector('[data-setting-key="aiApiKey"]') as HTMLInputElement | null
     const modelEl = document.querySelector('[data-setting-key="aiModel"]') as HTMLInputElement | null
-    const modelsEl = document.querySelector('[data-setting-key="aiModels"]') as HTMLInputElement | null
     const timeoutEl = document.querySelector('[data-setting-key="aiRequestTimeoutSeconds"]') as HTMLInputElement | null
     const tempEl = document.querySelector('[data-setting-key="aiTemperature"]') as HTMLInputElement | null
     const maxTokensEl = document.querySelector('[data-setting-key="aiMaxTokens"]') as HTMLInputElement | null
 
+    if (protocolEl) {
+      protocolEl.value = isNowControlled && isCanvasAiProtocol(newConfig.protocol)
+        ? newConfig.protocol
+        : draft.aiProtocol
+      protocolEl.disabled = isNowControlled
+    }
     if (providerEl) {
-      providerEl.value = isNowControlled ? (newConfig.provider || "openai") : (draft.aiProvider || "openai")
+      providerEl.value = isNowControlled ? "" : (draft.aiSiyuanProvider || "")
       providerEl.disabled = isNowControlled
     }
     if (baseUrlEl) {
@@ -638,10 +899,6 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
     if (modelEl) {
       modelEl.value = isNowControlled ? (newConfig.model || "") : (draft.aiModel || "")
       modelEl.disabled = isNowControlled
-    }
-    if (modelsEl) {
-      modelsEl.value = isNowControlled ? (Array.isArray(newConfig.models) ? newConfig.models.join(", ") : (newConfig.model || "")) : (draft.aiModels || "")
-      modelsEl.disabled = isNowControlled
     }
     if (timeoutEl) {
       timeoutEl.value = isNowControlled ? (newConfig.requestTimeoutSeconds ?? 30).toString() : (draft.aiRequestTimeoutSeconds ?? 30).toString()
@@ -657,30 +914,22 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
     }
 
     const apiKeys = [
-      "aiProvider", "aiBaseUrl", "aiApiKey", "aiModel", "aiModels",
-      "aiRequestTimeoutSeconds", "aiTemperature", "aiMaxTokens"
+      "aiProtocol", "aiSiyuanProvider", "aiBaseUrl", "aiApiKey", "aiModel",
+      "aiRequestTimeoutSeconds", "aiTemperature", "aiMaxTokens",
     ]
     for (const key of apiKeys) {
-      const el = document.querySelector(`[data-setting-key="${key}"]`)
-      if (el) {
-        let itemWrapper: HTMLElement | null = el as HTMLElement
-        while (itemWrapper && itemWrapper.parentElement && !itemWrapper.classList.contains("siyuan-canvas-settings-details-content")) {
-          if (itemWrapper.parentElement.classList.contains("siyuan-canvas-settings-details-content")) {
-            break
-          }
-          itemWrapper = itemWrapper.parentElement
-        }
-        if (itemWrapper) {
-          if (isNowControlled) {
-            itemWrapper.classList.add("siyuan-canvas-settings-item--disabled")
-          } else {
-            itemWrapper.classList.remove("siyuan-canvas-settings-item--disabled")
-          }
-        }
+      const el = document.querySelector(`[data-setting-key="${key}"]`) as HTMLElement | null
+      if (!el) continue
+      const itemWrapper = findSettingRow(el)
+      if (isNowControlled) {
+        itemWrapper.classList.add("siyuan-canvas-settings-item--disabled")
+      }
+      else {
+        itemWrapper.classList.remove("siyuan-canvas-settings-item--disabled")
       }
     }
 
-    const aiContent = document.querySelector('[data-setting-key="aiProvider"]')?.closest(".siyuan-canvas-settings-details-content")
+    const aiContent = document.querySelector('[data-setting-key="aiProtocol"]')?.closest(".siyuan-canvas-settings-details-content")
     if (aiContent) {
       let banner = aiContent.querySelector(".siyuan-canvas-settings-banner")
       if (isNowControlled) {
@@ -690,12 +939,13 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
           banner.textContent = t("settingsAiControlledHint" as any) || "当前已由 API 旋钮 (siyuan-api-switch) 插件接管配置，本地设置已失效。"
           aiContent.insertBefore(banner, aiContent.firstChild)
         }
-      } else {
-        if (banner) {
-          banner.remove()
-        }
+      }
+      else if (banner) {
+        banner.remove()
       }
     }
+
+    syncAiProtocolFields(isNowControlled, newConfig)
   }
 
   activeSettingsAiConfigCleanup?.()
@@ -704,6 +954,8 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   let observedAttached = Boolean(document.querySelector('[data-setting-key="aiBaseUrl"]'))
   const cleanupAiConfigListener = () => {
     window.removeEventListener("siyuan-canvas:ai-config-changed", onAiConfigChanged)
+    aiActionAbortController?.abort()
+    aiActionAbortController = null
     domDetachObserver?.disconnect()
     domDetachObserver = null
     if (activeSettingsAiConfigCleanup === cleanupAiConfigListener) {
@@ -752,7 +1004,6 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
       keys: [
         "defaultCanvasDirectory",
         "noteCreationDirectory",
-        "recentFilesLimit",
         "detectExternalChanges",
         "enableDebugLog",
       ],
@@ -786,11 +1037,11 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
       id: "ai",
       title: t("settingsGroupAi" as any) || "AI 服务",
       keys: [
-        "aiProvider",
+        "aiProtocol",
+        "aiSiyuanProvider",
         "aiBaseUrl",
         "aiApiKey",
         "aiModel",
-        "aiModels",
         "aiRequestTimeoutSeconds",
         "aiTemperature",
         "aiMaxTokens",
@@ -817,11 +1068,11 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
           itemWrappersMap.set(key, itemWrapper)
           
           const apiKeys = [
-            "aiProvider",
+            "aiProtocol",
+            "aiSiyuanProvider",
             "aiBaseUrl",
             "aiApiKey",
             "aiModel",
-            "aiModels",
             "aiRequestTimeoutSeconds",
             "aiTemperature",
             "aiMaxTokens"
@@ -838,7 +1089,6 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
   const settingKeysMapping = [
     { key: "colorTheme", title: "settingsColorThemeTitle", desc: "settingsColorThemeDescription" },
     { key: "defaultCanvasDirectory", title: "settingsDefaultCanvasDirectoryTitle", desc: "settingsDefaultCanvasDirectoryDescription" },
-    { key: "recentFilesLimit", title: "settingsRecentCanvasFileLimitTitle", desc: "settingsRecentCanvasFileLimitDescription" },
     { key: "detectExternalChanges", title: "settingsDetectExternalFileChangesTitle", desc: "settingsDetectExternalFileChangesDescription" },
     { key: "showCanvasThumbnails", title: "settingsShowCanvasThumbnailsTitle", desc: "settingsShowCanvasThumbnailsDescription" },
     { key: "showNodeHeader", title: "settingsShowNodeHeaderTitle", desc: "settingsShowNodeHeaderDescription" },
@@ -856,11 +1106,9 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
     { key: "aiSearchContentRichness", title: "settingsAiSearchContentRichnessTitle", desc: "settingsAiSearchContentRichnessDescription" },
     { key: "aiSearchMaxDepth", title: "settingsAiSearchMaxDepthTitle", desc: "settingsAiSearchMaxDepthDescription" },
     { key: "aiSearchMaxCards", title: "settingsAiSearchMaxCardsTitle", desc: "settingsAiSearchMaxCardsDescription" },
-    { key: "aiProvider", title: "settingsAiProviderTitle", desc: "settingsAiProviderDescription" },
     { key: "aiBaseUrl", title: "settingsAiBaseUrlTitle", desc: "settingsAiBaseUrlDescription" },
     { key: "aiApiKey", title: "settingsAiApiKeyTitle", desc: "settingsAiApiKeyDescription" },
     { key: "aiModel", title: "settingsAiModelTitle", desc: "settingsAiModelDescription" },
-    { key: "aiModels", title: "settingsAiModelsTitle", desc: "settingsAiModelsDescription" },
     { key: "aiRequestTimeoutSeconds", title: "settingsAiRequestTimeoutSecondsTitle", desc: "settingsAiRequestTimeoutSecondsDescription" },
     { key: "aiTemperature", title: "settingsAiTemperatureTitle", desc: "settingsAiTemperatureDescription" },
     { key: "aiMaxTokens", title: "settingsAiMaxTokensTitle", desc: "settingsAiMaxTokensDescription" }
@@ -989,7 +1237,7 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
     }
 
     groupWrappers.forEach((wrapper) => {
-      const providerEl = wrapper.querySelector('[data-setting-key="aiProvider"]')
+      const providerEl = wrapper.querySelector('[data-setting-key="aiProtocol"]')
       if (providerEl) {
         const separator = document.createElement("div")
         separator.className = "siyuan-canvas-settings-separator siyuan-canvas-settings-separator--first"
@@ -1366,6 +1614,46 @@ function injectSettingsPanelStyles() {
       width: 12px !important;
       height: 12px !important;
       background-color: var(--b3-switch-checked, #ffffff) !important;
+    }
+
+    /* AI 模型名称与操作按钮 */
+    .siyuan-canvas-ai-model-field {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 6px !important;
+      flex: 0 1 360px !important;
+      min-width: 0 !important;
+    }
+    .siyuan-canvas-ai-model-row {
+      display: flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      width: 100% !important;
+    }
+    .siyuan-canvas-ai-model-row input[data-setting-key] {
+      flex: 1 1 auto !important;
+      width: auto !important;
+      min-width: 0 !important;
+      max-width: none !important;
+    }
+    .siyuan-canvas-ai-action-btn {
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+      padding: 4px 10px !important;
+      font-size: 12px !important;
+      height: 32px !important;
+    }
+    .siyuan-canvas-ai-status {
+      min-height: 16px !important;
+      font-size: 12px !important;
+      line-height: 16px !important;
+      word-break: break-word !important;
+    }
+    .siyuan-canvas-ai-status[data-kind="success"] {
+      color: var(--b3-theme-success, #2e7d32) !important;
+    }
+    .siyuan-canvas-ai-status[data-kind="error"] {
+      color: var(--b3-theme-error, #d32f2f) !important;
     }
   `
   document.head.appendChild(style)
