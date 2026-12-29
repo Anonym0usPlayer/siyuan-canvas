@@ -1047,6 +1047,23 @@
               :size="20"
             />
           </button>
+          <button
+            v-if="isAiBuildButtonVisible"
+            class="bottom-toolbar__button"
+            data-testid="bottom-toolbar-ai-build"
+            :aria-label="t('bottomToolbarAiBuild')"
+            :data-tooltip="t('bottomToolbarAiBuild')"
+            type="button"
+            :disabled="isAiBuilding"
+            @click.stop="handleAiBuild"
+          >
+            <CanvasIcon
+              class="bottom-toolbar__icon"
+              :class="{ 'bottom-toolbar__icon--busy': isAiBuilding }"
+              name="ai-build"
+              :size="20"
+            />
+          </button>
         </div>
 
         <div
@@ -1615,6 +1632,7 @@
       :t="t"
       :export-png="openPngExportDialog"
       :show-help="showHelpDialog"
+      :build-with-ai="isAiBuildButtonVisible ? handleAiBuild : undefined"
       @close="commandPaletteOpen = false"
     />
 
@@ -1704,10 +1722,11 @@ import type { CanvasFilePickerOption } from "@/canvas/file-picker-dialog"
 import { getVideoEmbedUrl } from "@/canvas/markdown-preview"
 import { triggerNativeProtyleRender } from "@/canvas/protyle-native-render"
 import { collectUpstreamContext, requestAiSearch } from "@/canvas/ai-search-helper"
+import { aiBuildCardText, layoutAiBuildGraph, requestAiBuild } from "@/canvas/ai-build-helper"
 import { openAiSearchPromptDialog } from "@/canvas/ai-search-prompt-dialog"
 import { canvasAiConfigFromSettings, resolveCanvasAiConfig, tryResolveCanvasAiConfig } from "@/canvas/ai-protocol"
 import { findNonOverlappingPosition } from "@/canvas/node-overlap"
-import { createCanvasNode, createCanvasEdge } from "@/canvas/document"
+import { createCanvasNode, createCanvasEdge, getCanvasSelectionBounds } from "@/canvas/document"
 import {
   computeViewportVisibleBounds,
   isNodeInViewportBounds,
@@ -1934,6 +1953,10 @@ const isAiSearchButtonVisible = computed(() => {
   return node.type === "text"
 })
 
+const isAiBuilding = ref(false)
+
+const isAiBuildButtonVisible = computed(() => Boolean(editor.settings?.enableAiSearch) && isAiConfigured.value)
+
 let aiSearchRunId = 0
 let aiSearchAbortController: AbortController | null = null
 
@@ -2117,6 +2140,125 @@ async function handleAiSearch() {
     if (runId === aiSearchRunId) {
       isAiSearching.value = false
     }
+  }
+}
+
+async function handleAiBuild() {
+  if (isAiBuilding.value) return
+
+  const sourceFilePath = editor.filePath
+  const topic = await openAiSearchPromptDialog({
+    title: t("aiBuildDialogTitle") || "AI 构建画布",
+    hint: t("aiBuildDialogHint") || "描述想要的画布主题，AI 会生成卡片与连线的完整结构：",
+    placeholder: t("aiBuildDialogPlaceholder") || "例如：把「新项目立项」拆成目标、风险、里程碑三块...",
+    confirmLabel: t("aiBuildDialogConfirm") || "开始构建",
+    cancelLabel: t("aiSearchDialogCancel") || "取消",
+    width: "560px",
+  })
+
+  if (topic === null) {
+    return
+  }
+
+  if (!topic.trim()) {
+    showMessage(t("aiBuildEmptyPrompt") || "请先输入画布主题", 3000, "warning")
+    return
+  }
+
+  if (editor.filePath !== sourceFilePath) {
+    return
+  }
+
+  isAiBuilding.value = true
+  const loadingMsgId: any = showMessage(t("aiBuildLoading") || "正在用 AI 构建画布，请稍候...", 0)
+
+  try {
+    const activeConfig = (props.plugin as any).activeAiConfig?.value
+    let apiConfig
+    try {
+      apiConfig = tryResolveCanvasAiConfig(activeConfig) || resolveCanvasAiConfig(canvasAiConfigFromSettings(editor.settings || {}))
+    }
+    catch (err: any) {
+      throw new Error(err?.message || t("aiSearchErrorConfig") || "大模型 API 未配置，请前往设置或启用 API 旋钮插件")
+    }
+
+    const graph = await requestAiBuild({ topic, apiConfig, maxNodes: 12 })
+
+    if (editor.filePath !== sourceFilePath) {
+      return
+    }
+
+    const existingNodes = editor.state.document.nodes
+    const contentBounds = getCanvasSelectionBounds(editor.state.document, existingNodes.map(node => node.id))
+    const originX = contentBounds ? Math.round(contentBounds.x + contentBounds.width + 160) : 200
+    const originY = contentBounds ? Math.round(contentBounds.y) : 200
+    const layout = layoutAiBuildGraph(graph, { originX, originY })
+    const placementById = new Map(layout.placements.map(placement => [placement.id, placement]))
+
+    const nodeIdBySpecId = new Map<string, string>()
+    const newNodes: CanvasNode[] = []
+
+    for (const spec of graph.nodes) {
+      const placement = placementById.get(spec.id)
+      if (!placement) continue
+      const card = createCanvasNode("text") as any
+      card.text = aiBuildCardText(spec)
+      card.width = placement.width
+      card.height = placement.height
+      card.x = placement.x
+      card.y = placement.y
+      newNodes.push(card)
+      nodeIdBySpecId.set(spec.id, card.id)
+    }
+
+    if (!newNodes.length) {
+      throw new Error(t("aiBuildEmptyResult") || "模型没有生成任何卡片")
+    }
+
+    const newEdges: CanvasEdge[] = []
+    for (const edge of graph.edges) {
+      const fromNode = nodeIdBySpecId.get(edge.from)
+      const toNode = nodeIdBySpecId.get(edge.to)
+      if (!fromNode || !toNode) continue
+      const canvasEdge = createCanvasEdge(fromNode, toNode) as any
+      canvasEdge.fromSide = "right"
+      canvasEdge.toSide = "left"
+      if (edge.label) {
+        canvasEdge.label = edge.label
+      }
+      newEdges.push(canvasEdge)
+    }
+
+    editor.commitDocument({
+      ...editor.state.document,
+      nodes: [...existingNodes, ...newNodes],
+      edges: [...editor.state.document.edges, ...newEdges],
+    })
+
+    // 选中新生成的整张图并居中，避免用户还要自己平移寻找。
+    editor.state.selectNode()
+    for (const node of newNodes) {
+      editor.state.selectNode(node.id, { additive: true })
+    }
+    void nextTick(() => editor.centerSelectionInViewport())
+
+    showMessage(t("aiBuildSuccess", { count: newNodes.length }) || `AI 已构建 ${newNodes.length} 个卡片`, 3000, "info")
+  }
+  catch (err: any) {
+    console.error("[AI Build] Build failed:", err)
+    const errText = t("aiBuildErrorRequest", { error: err?.message || String(err) }) || `AI 构建失败: ${err?.message || String(err)}`
+    showMessage(errText, 5000, "error")
+  }
+  finally {
+    if (loadingMsgId) {
+      try {
+        (loadingMsgId as any)?.remove()
+      }
+      catch {
+        // 不同思源版本 toast 句柄可能不存在
+      }
+    }
+    isAiBuilding.value = false
   }
 }
 

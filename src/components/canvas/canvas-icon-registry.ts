@@ -67,11 +67,13 @@ export type CanvasIconName =
   | 'zIndex-to-top'
   | 'sprout'
   | 'ai-search'
+  | 'ai-build'
   | 'loading-spinner'
 
 export const CANVAS_ICON_MARKUP: Record<CanvasIconName, string> = {
   sprout: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.2-2.4-5.6-5.6-5.6 0 3.2 2.4 5.6 5.6 5.6Z"/><path d="M12 11c0-3.2 2.4-5.6 5.6-5.6 0 3.2-2.4 5.6-5.6 5.6Z"/></svg>`,
   'ai-search': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="12.5" r="6.2"/><path d="m15.2 17.2 5.3 5.3"/><path d="M18.5 2.2c.4 2 1.1 2.7 3.1 3.1-2 .4-2.7 1.1-3.1 3.1-.4-2-1.1-2.7-3.1-3.1 2-.4 2.7-1.1 3.1-3.1Z" fill="currentColor" stroke="none"/></svg>`,
+  'ai-build': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.6v3.2"/><path d="M12 8.8v3"/><path d="M5.8 14.6h12.4"/><circle cx="12" cy="4" r="1.5"/><circle cx="5.8" cy="16.4" r="1.5"/><circle cx="12" cy="16.4" r="1.5"/><circle cx="18.2" cy="16.4" r="1.5"/><path d="M19.3 2.4c.2 1.3.7 1.8 2 2-1.3.2-1.8.7-2 2-.2-1.3-.7-1.8-2-2 1.3-.2 1.8-.7 2-2Z" fill="currentColor" stroke="none"/></svg>`,
   'loading-spinner': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><style>.siyuan-canvas-spinner-svg { animation: siyuan-canvas-rotate 1s linear infinite; } @keyframes siyuan-canvas-rotate { 100% { transform: rotate(360deg); } }</style></svg>`,
   align: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><rect x="8" y="6.5" width="12" height="4" rx="1.2"/><rect x="8" y="13.5" width="8" height="4" rx="1.2"/></svg>`,
   'arrange-column': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="5" rx="1.5"/><rect x="5" y="9.5" width="14" height="5" rx="1.5"/><rect x="5" y="15.5" width="14" height="5" rx="1.5"/></svg>`,

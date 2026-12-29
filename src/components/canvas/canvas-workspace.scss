@@ -448,6 +448,31 @@
   justify-content: center;
 }
 
+.bottom-toolbar__button:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+
+.bottom-toolbar__button:disabled:hover {
+  background: transparent;
+  color: var(--canvas-floating-text);
+}
+
+.bottom-toolbar__icon--busy {
+  animation: siyuan-canvas-ai-build-pulse 1s ease-in-out infinite;
+}
+
+@keyframes siyuan-canvas-ai-build-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
 .selection-toolbar--bottom {
   transform: translateY(8px);
 }

@@ -77,6 +77,9 @@ With multiple cards selected, the floating toolbar offers:
   with the *API Switcher* plugin.
 - **Auto-generated canvases** — the Document Assistant plugin can build a `.canvas` from a document's key points or
   summary.
+- **AI Build** — hit the AI Build button in the bottom toolbar, describe a topic, and get a whole canvas at once:
+  cards laid out in layers with parent-child connections already wired. Meant for starting a mind canvas from
+  scratch rather than expanding an existing card.
 
 ### Presentation mode
 
@@ -155,7 +158,7 @@ Organized into four groups in **Settings → Canvas**:
 - **Display** — color theme, node headers, minimap, drag alignment guides, relation highlighting, auto-created text card
   when dragging a connection into empty space.
 - **Presentation** — playback style, forced 100% scale, mask opacity, auto-play interval.
-- **AI Services** — enable AI Explore, choose the protocol (native SiYuan providers by default, or an external
+- **AI Services** — enable AI Explore and AI Build, choose the protocol (native SiYuan providers by default, or an external
   endpoint), provider, base URL, API key, model, timeout, temperature, token limit, plus model discovery and
   connection testing.
 
