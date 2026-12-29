@@ -113,7 +113,6 @@
   "inspectorUnsavedWorkspacePath": "Unsaved workspace path",
   "inspectorPendingSave": "Pending save",
   "inspectorInSync": "In sync",
-  "inspectorNoWorkspaceCanvasFiles": "No canvas files in the current workspace directory.",
   "inspectorExternalChangeDetected": "External change detected",
   "inspectorExternalChangeDescription": "The file changed on disk after it was loaded.",
   "issueError": "Error",

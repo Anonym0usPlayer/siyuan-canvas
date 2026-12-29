@@ -146,10 +146,6 @@
         @file-drag-start="onFileDragStart"
         @drag-end="onDragEnd"
       />
-      <p v-else class="canvas-dock__empty">
-        {{ t("inspectorNoWorkspaceCanvasFiles") }}<br>
-        <code>{{ defaultCanvasDirectory }}/</code>
-      </p>
     </div>
 
     <!-- 右键菜单 -->
@@ -312,10 +308,6 @@ const workspaceExpandedFolders = computed(() => workspaceTree.expandedFolders.va
 const workspaceSortField = computed(() => workspaceTree.workspaceSortField.value)
 const workspaceSortDirection = computed(() => workspaceTree.workspaceSortDirection.value)
 const allFoldersExpanded = computed(() => workspaceTree.allFoldersExpanded.value)
-const defaultCanvasDirectory = computed(() => {
-  return (props.plugin as any)?.getCanvasSettings?.()?.defaultCanvasDirectory ?? ""
-})
-
 const dragSourcePath = ref<string | null>(null)
 const dragOverFolderPath = ref<string | null>(null)
 let dragExpandTimer: any = null
@@ -599,24 +591,6 @@ const onDragEnd = () => {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px 0 8px;
-}
-
-.canvas-dock__empty {
-  margin: 0;
-  padding: 16px 12px;
-  color: var(--b3-theme-on-surface-light, var(--canvas-text-muted));
-  font-size: 12px;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.canvas-dock__empty code {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--canvas-code-bg);
-  font-size: 11px;
 }
 
 .canvas-dock__sort-menu {
