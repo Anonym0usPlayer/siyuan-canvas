@@ -19,6 +19,8 @@ no conversion, no lock-in, no hopping between two note-taking tools.
 
 - **Native SiYuan integration** — a Dock panel for the workspace document tree and the inspector, drag `.canvas`
   files from the document tree or your file manager, and embed live canvas previews in ordinary documents.
+- **Live document tree** — the Dock tree refreshes itself when the workspace changes, so canvases written by SiYuan's
+  built-in agent or other tools appear immediately (skipped during drag-sorting).
 - **Editing that keeps up with your thinking** — silent auto-save, undo/redo, multi-select layout tools,
   alignment guides, minimap, and viewport culling that keeps large canvases smooth.
 - **A canvas that is not a dead picture** — cards can render Markdown, Mermaid diagrams, ECharts charts, or live

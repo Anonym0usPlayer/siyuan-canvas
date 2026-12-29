@@ -251,6 +251,7 @@ import {
 import { openConfirmDialog } from "@/canvas/confirm-dialog"
 import { openTextInputDialog } from "@/canvas/text-input-dialog"
 import { createCanvasEditorWorkspaceTree } from "@/canvas/use-canvas-editor-workspace-tree"
+import { createWorkspaceTreeAutoRefresh } from "@/canvas/workspace-tree-refresh"
 import { useCanvasWorkspaceContextMenu } from "@/components/canvas/use-canvas-workspace-context-menu"
 import { CanvasIcon } from "@/components/canvas/canvas-icon"
 import CanvasWorkspaceTree from "@/components/canvas/CanvasWorkspaceTree.vue"
@@ -416,13 +417,26 @@ function onContextMenuKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') closeContextMenu()
 }
 
+// 智能体等外部进程写入新画布后，内核会经由 ws-main 广播；据此自动刷新目录，
+// 并辅以窗口回焦与保底轮询，避免拖拽排序过程中被刷新打断。
+let workspaceTreeAutoRefresh: ReturnType<typeof createWorkspaceTreeAutoRefresh> | null = null
+
 onMounted(() => {
   workspaceTree.refreshWorkspaceDocuments()
   document.addEventListener("click", closeContextMenu)
   document.addEventListener("keydown", onContextMenuKeydown)
+
+  workspaceTreeAutoRefresh = createWorkspaceTreeAutoRefresh({
+    onRefresh: () => workspaceTree.refreshWorkspaceDocuments(),
+    eventBus: (props.plugin as any)?.eventBus,
+    shouldRefresh: () => !dragSourcePath.value && !dragOverFolderPath.value,
+  })
+  workspaceTreeAutoRefresh.start()
 })
 
 onBeforeUnmount(() => {
+  workspaceTreeAutoRefresh?.stop()
+  workspaceTreeAutoRefresh = null
   document.removeEventListener("click", closeContextMenu)
   document.removeEventListener("keydown", onContextMenuKeydown)
   if (dragExpandTimer) {

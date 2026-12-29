@@ -13,6 +13,7 @@
 - `use-canvas-editor-workspace-tree.ts` — workspace document tree orchestration: expand/collapse, CRUD, drag-move, injected labels/dialog dependencies
 - `workspace-tree-core.ts` — pure workspace tree helpers: recursive directory reading, sorting, path collection, filename normalization
 - `canvas-embed-command.ts` — canvas embed command pipeline: path normalization, target document resolution, file loading, insertion
+- `workspace-tree-refresh.ts` — Dock document tree auto-refresh pipeline: `ws-main` events, window focus, visibility, fallback polling, debounce/throttle
 - `use-canvas-editor-selection-ui.ts` — selection/edge toolbar placement, popover state, handle positions, size tracking
 - `document.ts` — node/edge CRUD (314 lines), barrel re-exports layout and group APIs
 - `document-layout.ts` — alignment, arrangement, distribution layout algorithms
