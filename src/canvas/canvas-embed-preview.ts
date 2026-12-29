@@ -316,7 +316,7 @@ function getNodeVisual(node: CanvasNode): { fill: string, fillOpacity?: string, 
 }
 
 function renderGroupLabel(node: CanvasNode, x: number, y: number): string {
-  const label = stripInlineMarkdown(node.label || "").trim()
+  const label = stripInlineMarkdown(typeof node.label === "string" ? node.label : "").trim()
   if (!label || node.width < 24) return ""
 
   const fontSize = 13
