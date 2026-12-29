@@ -847,7 +847,7 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
         if (typeof workspaceDir !== "string" || !workspaceDir) {
           return null
         }
-        return { pluginName, workspaceDir }
+        return { canvasDirectory: draft.defaultCanvasDirectory, pluginName, workspaceDir }
       }
 
       const registerButton = document.createElement("button")

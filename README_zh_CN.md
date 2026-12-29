@@ -97,9 +97,9 @@
 插件随包带一个独立的 **MCP 服务器**（`mcp/`），把画布读写能力开放给思源自己的智能体——不是另起一套聊天窗口，而是让「设置 → AI」里已有的智能体直接会画布。
 
 - **自动注册** —— 插件加载时把自己登记进「设置 → AI → MCP」，服务器名 `Canvas`；也可在「设置 → Canvas → AI 服务 → MCP 工具」手动注册或移除。
-- **六个工具** —— `canvas_list`（列出 data 下的画布）、`canvas_read`、`canvas_validate`、`canvas_build`（按大纲生成）、`canvas_layout`（自动排布）、`canvas_write`。
+- **六个工具** —— `canvas_list`（列出画布目录下的画布）、`canvas_read`、`canvas_validate`、`canvas_build`（按大纲生成）、`canvas_layout`（自动排布）、`canvas_write`。
 - **画布技能** —— 「AI 服务 → 画布技能」可一键安装/移除一段 SKILL.md，让智能体在需要画布时自动加载并按 build → validate → layout → write 的流程工作。
-- **只碰工作区文件** —— 工具直接读写 `data` 目录下的 `.canvas`，路径越界会被拒绝；不需要抓内核接口，也不经手 token。
+- **只碰工作区文件** —— 工具直接读写插件画布目录（默认 `data/storage/petal/siyuan-canvas`）下的 `.canvas`，相对路径以它为根，路径越界会被拒绝；不需要抓内核接口，也不经手 token。
 - **前置条件** —— 需要思源自带 MCP 支持（3.9 及以上）与本机 Node.js；启动脚本会自己找 Homebrew、nvm、volta 等常见位置的 node。
 
 ### 输入与舒适度

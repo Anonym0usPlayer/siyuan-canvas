@@ -3,7 +3,8 @@
  * SiYuan Canvas MCP 服务器（stdio 传输，零依赖，Node >= 18）。
  *
  * 由思源内核以 stdio MCP server 方式拉起（设置 → AI → MCP），
- * 通过直接读写工作空间 `data` 目录下的 `.canvas` 文件为智能体提供画布能力。
+ * 通过直接读写插件画布目录（默认 `<工作空间>/data/storage/petal/siyuan-canvas`）下的
+ * `.canvas` 文件为智能体提供画布能力。
  * 只输出 JSON-RPC 到 stdout，日志一律写 stderr。
  */
 
@@ -38,29 +39,29 @@ function log(...args) {
  * 路径解析
  * ------------------------------------------------------------------ */
 
-export function resolveDataDir(env = process.env) {
-  const explicit = (env.SIYUAN_CANVAS_DATA_DIR || "").trim()
+export function resolveCanvasRoot(env = process.env) {
+  const explicit = (env.SIYUAN_CANVAS_ROOT || env.SIYUAN_CANVAS_DATA_DIR || "").trim()
   if (explicit) {
     return path.resolve(explicit)
   }
   const workspace = (env.SIYUAN_WORKSPACE_DIR || env.SIYUAN_WORKSPACE || "").trim()
   if (workspace) {
-    return path.join(path.resolve(workspace), "data")
+    return path.join(path.resolve(workspace), "data", "storage", "petal", "siyuan-canvas")
   }
   return ""
 }
 
 /**
  * 把工具入参里的路径解析成真实文件系统路径。
- * - `"/notes/a.canvas"`、`"notes/a.canvas"` 视为 data 目录下的相对路径
- * - 已经是 data 目录内的绝对路径则原样使用
+ * - `"/notes/a.canvas"`、`"notes/a.canvas"` 视为画布目录下的相对路径
+ * - 已经是画布目录内的绝对路径则原样使用
  */
 export function resolveCanvasPath(input, dataDir) {
   if (typeof input !== "string" || input.trim() === "") {
     throw new Error("path is required")
   }
   if (!dataDir) {
-    throw new Error("workspace data directory is unknown; set SIYUAN_CANVAS_DATA_DIR")
+    throw new Error("canvas directory is unknown; set SIYUAN_CANVAS_ROOT")
   }
   const raw = input.trim()
   const root = path.resolve(dataDir)
@@ -77,7 +78,7 @@ export function resolveCanvasPath(input, dataDir) {
   }
   const relative = path.relative(root, full)
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error(`path escapes the workspace data directory: ${raw}`)
+    throw new Error(`path escapes the canvas directory: ${raw}`)
   }
   if (!full.toLowerCase().endsWith(".canvas")) {
     throw new Error(`not a .canvas file: ${raw}`)
@@ -501,13 +502,13 @@ export function writeCanvasFile(fullPath, canvas) {
 
 export function listCanvasFiles(dataDir, options = {}) {
   if (!dataDir) {
-    throw new Error("workspace data directory is unknown; set SIYUAN_CANVAS_DATA_DIR")
+    throw new Error("canvas directory is unknown; set SIYUAN_CANVAS_ROOT")
   }
   const root = path.resolve(dataDir)
   const startRelative = String(options.dir ?? "/").trim() || "/"
   const start = path.resolve(root, startRelative.replace(/^\/+/, ""))
   if (start !== root && !start.startsWith(root + path.sep)) {
-    throw new Error(`dir escapes the workspace data directory: ${startRelative}`)
+    throw new Error(`dir escapes the canvas directory: ${startRelative}`)
   }
   const query = String(options.query ?? "").trim().toLowerCase()
   const limit = Math.max(1, Math.min(1000, asFiniteNumber(options.limit, 200)))
@@ -576,11 +577,11 @@ const canvasSchema = {
 export const TOOLS = [
   {
     name: "canvas_list",
-    description: "列出工作空间 data 目录下的 .canvas 画布文件，可按目录和关键字过滤。",
+    description: "列出画布目录下的 .canvas 画布文件，可按目录和关键字过滤。",
     inputSchema: {
       type: "object",
       properties: {
-        dir: { type: "string", description: "起始目录，默认 / 表示 data 根目录" },
+        dir: { type: "string", description: "起始目录，默认 / 表示画布根目录" },
         query: { type: "string", description: "路径关键字（不区分大小写）" },
         limit: { type: "number", description: "最多返回条数，默认 200" },
       },
@@ -689,7 +690,7 @@ function fail(message) {
 }
 
 export function callTool(name, args = {}, context = {}) {
-  const dataDir = context.dataDir ?? resolveDataDir()
+  const dataDir = context.dataDir ?? resolveCanvasRoot()
   try {
     switch (name) {
       case "canvas_list":
@@ -814,7 +815,7 @@ export function handleMessage(message) {
   }
 }
 
-export function startServer(input = process.stdin, dataDir = resolveDataDir()) {
+export function startServer(input = process.stdin, dataDir = resolveCanvasRoot()) {
   let buffer = ""
   input.setEncoding("utf8")
   input.on("data", (chunk) => {

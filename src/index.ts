@@ -53,7 +53,7 @@ import { getFileText, putFile as siyuanPutFile, readDir as siyuanReadDir, remove
 import { openConfirmDialog } from "@/canvas/confirm-dialog"
 import { createCanvasEditorWorkspaceTree, type CanvasEditorWorkspaceTree } from "@/canvas/use-canvas-editor-workspace-tree"
 import { runCanvasEmbedCommand } from "@/canvas/canvas-embed-command"
-import { findCanvasMcpServer, readCanvasAiSection, registerCanvasMcpTools } from "@/canvas/mcp-tools-register"
+import { canvasMcpServerMatchesContext, findCanvasMcpServer, readCanvasAiSection, registerCanvasMcpTools } from "@/canvas/mcp-tools-register"
 
 import "@/index.scss"
 
@@ -422,12 +422,19 @@ export default class SiyuanCanvasPlugin extends Plugin {
     if (typeof workspaceDir !== "string" || !workspaceDir) {
       return
     }
+    const context = {
+      canvasDirectory: this.canvasData.settings.defaultCanvasDirectory,
+      pluginName: this.name,
+      workspaceDir,
+    }
     try {
       const ai = await readCanvasAiSection()
-      if (findCanvasMcpServer(ai?.mcp?.servers)) {
+      const registered = findCanvasMcpServer(ai?.mcp?.servers)
+      if (registered && canvasMcpServerMatchesContext(registered, context)) {
         return
       }
-      const result = await registerCanvasMcpTools({ pluginName: this.name, workspaceDir })
+      // 画布目录改过、或旧版本把根目录指向了 <工作空间>/data 时，重新写入正确配置
+      const result = await registerCanvasMcpTools(context)
       if (!result.ok) {
         console.warn("[siyuan-canvas] 注册 Canvas MCP 工具失败:", result.message)
       }

@@ -38,6 +38,8 @@ export interface CanvasMcpRegistrationContext {
   pluginName: string
   /** 工作空间绝对路径 */
   workspaceDir: string
+  /** 画布根目录：工作空间相对路径（如 `/data/storage/petal/siyuan-canvas`）或磁盘绝对路径 */
+  canvasDirectory?: string
   /** 用于选择启动脚本，默认从 navigator 推断 */
   platform?: CanvasMcpPlatform
 }
@@ -62,6 +64,33 @@ function trimTrailingSeparators(value: string): string {
   return value.replace(/[\\/]+$/, "")
 }
 
+/** 与插件设置里的默认画布目录保持一致 */
+export const CANVAS_MCP_DEFAULT_CANVAS_DIRECTORY = "/data/storage/petal/siyuan-canvas"
+
+function isWorkspaceRelative(value: string): boolean {
+  const normalized = value.replace(/\\/g, "/")
+  return normalized === "data" || normalized.startsWith("/data/") || normalized.startsWith("data/")
+}
+
+/**
+ * 解析 MCP 服务器的工作根目录。
+ *
+ * 画布文件都放在插件的画布目录下，相对路径必须以它为根，否则智能体生成的画布
+ * 会落到 `<工作空间>/data`，在插件文档树里看不到。
+ */
+export function resolveCanvasMcpRoot(context: CanvasMcpRegistrationContext): string {
+  const platform = context.platform ?? detectCanvasMcpPlatform()
+  const separator = platform === "windows" ? "\\" : "/"
+  const raw = String(context.canvasDirectory || "").trim() || CANVAS_MCP_DEFAULT_CANVAS_DIRECTORY
+  const value = trimTrailingSeparators(raw.replace(/\\/g, "/"))
+  if (isWorkspaceRelative(value)) {
+    const workspace = trimTrailingSeparators(String(context.workspaceDir || ""))
+    const relative = value.replace(/^\/+/, "")
+    return `${workspace}${separator}${relative.split("/").filter(Boolean).join(separator)}`
+  }
+  return value.split("/").join(separator)
+}
+
 export function canvasMcpDataDir(workspaceDir: string, platform: CanvasMcpPlatform = "posix"): string {
   const root = trimTrailingSeparators(String(workspaceDir || ""))
   const separator = platform === "windows" ? "\\" : "/"
@@ -77,7 +106,7 @@ export function canvasMcpPluginDir(context: CanvasMcpRegistrationContext): strin
 export function buildCanvasMcpServerEntry(context: CanvasMcpRegistrationContext): CanvasMcpServerEntry {
   const platform = context.platform ?? detectCanvasMcpPlatform()
   const pluginDir = canvasMcpPluginDir(context)
-  const dataDir = canvasMcpDataDir(context.workspaceDir, platform)
+  const canvasRoot = resolveCanvasMcpRoot(context)
   if (platform === "windows") {
     return {
       id: CANVAS_MCP_SERVER_ID,
@@ -87,7 +116,7 @@ export function buildCanvasMcpServerEntry(context: CanvasMcpRegistrationContext)
       command: "cmd",
       args: ["/c", `${pluginDir}\\${WINDOWS_LAUNCHER.replace(/\//g, "\\")}`],
       inheritEnv: ["USERPROFILE", "PATH", "TEMP"],
-      env: { SIYUAN_CANVAS_DATA_DIR: dataDir },
+      env: { SIYUAN_CANVAS_ROOT: canvasRoot },
       timeout: 30,
     }
   }
@@ -99,7 +128,7 @@ export function buildCanvasMcpServerEntry(context: CanvasMcpRegistrationContext)
     command: "/bin/sh",
     args: [`${pluginDir}/${POSIX_LAUNCHER}`],
     inheritEnv: ["HOME", "PATH"],
-    env: { SIYUAN_CANVAS_DATA_DIR: dataDir },
+    env: { SIYUAN_CANVAS_ROOT: canvasRoot },
     timeout: 30,
   }
 }
@@ -121,6 +150,20 @@ export function findCanvasMcpServer(servers: unknown): CanvasMcpServerEntry | un
     const candidate = server as Partial<CanvasMcpServerEntry>
     return candidate.id === CANVAS_MCP_SERVER_ID || candidate.name === CANVAS_MCP_SERVER_NAME
   }) as CanvasMcpServerEntry | undefined
+}
+
+/** 已注册的服务器是否仍在正确的画布根目录上（画布目录改过就需要重注册） */
+export function canvasMcpServerMatchesContext(
+  server: CanvasMcpServerEntry | undefined,
+  context: CanvasMcpRegistrationContext,
+): boolean {
+  if (!server || typeof server !== "object") {
+    return false
+  }
+  const expected = buildCanvasMcpServerEntry(context)
+  const env = (server as { env?: Record<string, string> }).env
+  const actual = env && typeof env === "object" ? String(env.SIYUAN_CANVAS_ROOT || "") : ""
+  return actual !== "" && actual === expected.env.SIYUAN_CANVAS_ROOT
 }
 
 export interface CanvasAiSection {

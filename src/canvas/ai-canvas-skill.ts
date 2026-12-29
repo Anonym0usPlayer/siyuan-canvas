@@ -37,7 +37,7 @@ description: 用 Canvas MCP 服务器创建、修改、排布思源的 .canvas �
 
 | 工具 | 用途 |
 | --- | --- |
-| \`canvas_list\` | 列出 data 目录下的 .canvas 文件，可按目录和关键字过滤 |
+| \`canvas_list\` | 列出画布目录下的 .canvas 文件，可按目录和关键字过滤 |
 | \`canvas_read\` | 读取画布的 nodes/edges，返回摘要 |
 | \`canvas_validate\` | 校验结构：id 唯一、类型合法、边引用的节点存在 |
 | \`canvas_build\` | 按 \`sections\`/\`links\`/\`columns\` 大纲生成画布 JSON |
@@ -49,7 +49,7 @@ description: 用 Canvas MCP 服务器创建、修改、排布思源的 .canvas �
 1. 需要新建时用 \`canvas_build\`，需要改造已有画布时先 \`canvas_read\`。
 2. \`canvas_validate\` 确认没有结构错误。
 3. \`canvas_layout\` 让卡片对齐、分组包住成员。
-4. \`canvas_write\` 落盘，\`path\` 使用相对 data 的路径，例如 \`/我的画布/项目.canvas\`。
+4. \`canvas_write\` 落盘，\`path\` 使用相对插件画布目录的路径，例如 \`/我的画布/项目.canvas\`（不要写到工作空间 data 根目录）。
 
 ## 约定
 

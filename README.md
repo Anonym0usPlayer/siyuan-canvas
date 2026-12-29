@@ -95,8 +95,9 @@ boards instead of you copying JSON around.
   and `canvas_write`.
 - **A matching skill** — install the Canvas skill from the same settings page to teach the agent when to reach for
   these tools and to follow build → validate → layout → write.
-- **Sandboxed to the workspace** — tools only read and write `.canvas` files under `data`; paths that escape the
-  data directory are rejected, and no kernel API calls or tokens are involved.
+- **Sandboxed to the canvas folder** — tools only read and write `.canvas` files under the plugin's canvas directory
+  (default `data/storage/petal/siyuan-canvas`); relative paths resolve against it, escapes are rejected, and no kernel
+  API calls or tokens are involved.
 - **Requirements** — a SiYuan build with MCP support (3.9+) and Node.js on the machine; the launcher script resolves
   node from Homebrew, nvm, volta, and other common locations.
 
