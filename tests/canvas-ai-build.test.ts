@@ -3,12 +3,17 @@ import {
   AI_BUILD_COLUMN_GAP,
   AI_BUILD_DEFAULT_NODE_HEIGHT,
   AI_BUILD_DEFAULT_NODE_WIDTH,
+  AI_BUILD_GROUP_PADDING,
+  AI_BUILD_MAX_DEPTH,
   AI_BUILD_MAX_NODES,
+  AI_BUILD_NODE_MAX_HEIGHT,
   AI_BUILD_ROW_GAP,
   aiBuildCardText,
   buildAiBuildPrompts,
+  estimateAiBuildNodeHeight,
   layoutAiBuildGraph,
   normalizeAiBuildGraph,
+  validateAiBuildGraph,
 } from '@/canvas/ai-build-helper'
 
 describe('normalizeAiBuildGraph', () => {
@@ -102,15 +107,16 @@ describe('normalizeAiBuildGraph', () => {
       ],
     })
 
+    // 同一对节点的重复连线只保留一条，但显式给出的标签会补到父子连线上。
     expect(graph.edges).toEqual([
-      { from: 'n1', to: 'n2', label: '' },
+      { from: 'n1', to: 'n2', label: '重复' },
       { from: 'n2', to: 'n1', label: '回流' },
     ])
   })
 
   it('无有效节点时返回空图', () => {
-    expect(normalizeAiBuildGraph(null)).toEqual({ nodes: [], edges: [] })
-    expect(normalizeAiBuildGraph({ nodes: [] })).toEqual({ nodes: [], edges: [] })
+    expect(normalizeAiBuildGraph(null)).toEqual({ nodes: [], edges: [], groups: [] })
+    expect(normalizeAiBuildGraph({ nodes: [] })).toEqual({ nodes: [], edges: [], groups: [] })
   })
 })
 
@@ -159,8 +165,8 @@ describe('layoutAiBuildGraph', () => {
   })
 
   it('空图返回零尺寸', () => {
-    expect(layoutAiBuildGraph({ nodes: [], edges: [] }, { originX: 10, originY: 20 }))
-      .toEqual({ placements: [], width: 0, height: 0 })
+    expect(layoutAiBuildGraph({ nodes: [], edges: [], groups: [] }, { originX: 10, originY: 20 }))
+      .toEqual({ placements: [], groups: [], width: 0, height: 0 })
   })
 
   it('支持自定义卡片尺寸与间距', () => {
@@ -208,5 +214,185 @@ describe('buildAiBuildPrompts', () => {
   it('节点上限被夹在合法区间内', () => {
     expect(buildAiBuildPrompts({ topic: 'x', maxNodes: 1 }).user).toContain('3')
     expect(buildAiBuildPrompts({ topic: 'x', maxNodes: 999 }).user).toContain(String(AI_BUILD_MAX_NODES))
+  })
+})
+
+describe('normalizeAiBuildGraph 扩展字段', () => {
+  const baseNodes = [
+    { id: 'n1', title: '根', parentId: '' },
+    { id: 'n2', title: '子一', parentId: 'n1' },
+    { id: 'n3', title: '子二', parentId: 'n1' },
+  ]
+
+  it('保留强调色并支持颜色别名', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: [
+        { ...baseNodes[0], color: 'blue' },
+        { ...baseNodes[1], color: 4 },
+        { ...baseNodes[2], color: '9' },
+      ],
+    })
+
+    expect(graph.nodes[0].color).toBe('5')
+    expect(graph.nodes[1].color).toBe('4')
+    expect(graph.nodes[2].color).toBeUndefined()
+  })
+
+  it('保留连线方向并丢弃非法方向', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: baseNodes,
+      edges: [
+        { from: 'n1', to: 'n2', label: '关联', toSide: 'left' },
+        { from: 'n3', to: 'n2', toSide: 'diagonal' },
+      ],
+    })
+
+    const byPair = new Map(graph.edges.map(edge => [`${edge.from}->${edge.to}`, edge]))
+    expect(byPair.get('n1->n2')).toEqual({ from: 'n1', to: 'n2', label: '关联', toSide: 'left' })
+    // 非法方向被丢弃，其余字段照常保留
+    expect(byPair.get('n3->n2')).toEqual({ from: 'n3', to: 'n2', label: '' })
+  })
+
+  it('解析分组并丢弃未知成员与过小的分组', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: baseNodes,
+      groups: [
+        { label: '上半区', nodeIds: ['n2', 'n3'] },
+        { label: '无效', nodeIds: ['n3', 'ghost'] },
+      ],
+    })
+
+    expect(graph.groups).toEqual([{ label: '上半区', memberIds: ['n2', 'n3'] }])
+  })
+})
+
+describe('estimateAiBuildNodeHeight', () => {
+  it('空说明正好等于默认高度', () => {
+    expect(estimateAiBuildNodeHeight({ detail: '' })).toBe(AI_BUILD_DEFAULT_NODE_HEIGHT)
+    expect(estimateAiBuildNodeHeight({ detail: '短说明' })).toBe(AI_BUILD_DEFAULT_NODE_HEIGHT)
+  })
+
+  it('长说明自动加高并受上限约束', () => {
+    const medium = estimateAiBuildNodeHeight({ detail: '要点'.repeat(40) })
+    expect(medium).toBeGreaterThan(AI_BUILD_DEFAULT_NODE_HEIGHT)
+    expect(medium).toBeLessThanOrEqual(AI_BUILD_NODE_MAX_HEIGHT)
+    expect(estimateAiBuildNodeHeight({ detail: '长'.repeat(2000) })).toBe(AI_BUILD_NODE_MAX_HEIGHT)
+  })
+})
+
+describe('layoutAiBuildGraph 高度与分组', () => {
+  it('自动高度下同列按各自高度堆叠', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: [
+        { id: 'n1', title: '根', detail: '', parentId: '' },
+        { id: 'n2', title: '子一', detail: '这是一段用来撑高卡片的说明'.repeat(5), parentId: 'n1' },
+        { id: 'n3', title: '子二', detail: '', parentId: 'n1' },
+      ],
+    })
+    const layout = layoutAiBuildGraph(graph, { originX: 0, originY: 0 })
+    const byId = new Map(layout.placements.map(item => [item.id, item]))
+
+    expect(byId.get('n2')!.height).toBeGreaterThan(AI_BUILD_DEFAULT_NODE_HEIGHT)
+    expect(byId.get('n3')!.y - byId.get('n2')!.y).toBe(byId.get('n2')!.height + AI_BUILD_ROW_GAP)
+  })
+
+  it('radial 模式把根放中心、同层分支等距环绕', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: [
+        { id: 'n1', title: '根', parentId: '' },
+        { id: 'n2', title: '子一', parentId: 'n1' },
+        { id: 'n3', title: '子二', parentId: 'n1' },
+        { id: 'n4', title: '子三', parentId: 'n1' },
+      ],
+    })
+    const layout = layoutAiBuildGraph(graph, { originX: 0, originY: 0, mode: 'radial' })
+    const byId = new Map(layout.placements.map(item => [item.id, item]))
+
+    const root = byId.get('n1')!
+    const centerX = root.x + root.width / 2
+    const centerY = root.y + root.height / 2
+    const distances = ['n2', 'n3', 'n4'].map((id) => {
+      const item = byId.get(id)!
+      return Math.hypot(item.x + item.width / 2 - centerX, item.y + item.height / 2 - centerY)
+    })
+
+    expect(distances.every(distance => distance > root.width / 2)).toBe(true)
+    expect(new Set(distances.map(distance => Math.round(distance))).size).toBe(1)
+    expect(layout.groups).toEqual([])
+  })
+
+  it('分组框包住全部成员并留出内边距', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: [
+        { id: 'n1', title: '根', parentId: '' },
+        { id: 'n2', title: '子一', parentId: 'n1' },
+        { id: 'n3', title: '子二', parentId: 'n1' },
+      ],
+      groups: [{ label: '一组', nodeIds: ['n2', 'n3'] }],
+    })
+    const layout = layoutAiBuildGraph(graph, { originX: 0, originY: 0 })
+    const byId = new Map(layout.placements.map(item => [item.id, item]))
+
+    expect(layout.groups).toHaveLength(1)
+    const box = layout.groups[0]
+    expect(box.label).toBe('一组')
+
+    const members = box.memberIds.map(id => byId.get(id)!)
+    for (const member of members) {
+      expect(box.x).toBeLessThanOrEqual(member.x)
+      expect(box.y).toBeLessThanOrEqual(member.y)
+      expect(box.x + box.width).toBeGreaterThanOrEqual(member.x + member.width)
+      expect(box.y + box.height).toBeGreaterThanOrEqual(member.y + member.height)
+    }
+    const minX = Math.min(...members.map(member => member.x))
+    expect(box.x).toBe(minX - AI_BUILD_GROUP_PADDING)
+  })
+})
+
+describe('validateAiBuildGraph', () => {
+  it('空图报 error', () => {
+    const issues = validateAiBuildGraph({ nodes: [], edges: [], groups: [] })
+
+    expect(issues).toEqual([{ code: 'empty', level: 'error', message: '没有生成任何节点', fixable: true }])
+  })
+
+  it('合法树结构没有 error 级问题', () => {
+    const graph = normalizeAiBuildGraph({
+      nodes: [
+        { id: 'n1', title: '根', parentId: '' },
+        { id: 'n2', title: '子一', parentId: 'n1' },
+        { id: 'n3', title: '子二', parentId: 'n1' },
+      ],
+    })
+
+    expect(validateAiBuildGraph(graph).filter(issue => issue.level === 'error')).toEqual([])
+  })
+
+  it('指出悬空 parentId、未知分组成员与未知连线端点', () => {
+    const issues = validateAiBuildGraph({
+      nodes: [
+        { id: 'n1', title: '根', detail: '', parentId: '' },
+        { id: 'n2', title: '子', detail: '', parentId: 'ghost' },
+      ],
+      edges: [{ from: 'n1', to: 'ghost', label: '' }],
+      groups: [{ label: '一组', memberIds: ['n1', 'ghost'] }],
+    })
+    const codes = issues.map(issue => issue.code)
+
+    expect(codes).toContain('dangling-parent')
+    expect(codes).toContain('group-unknown-member')
+    expect(codes).toContain('edge-unknown-node')
+  })
+
+  it('层级超过上限时给出可自修的告警', () => {
+    const nodes = Array.from({ length: AI_BUILD_MAX_DEPTH + 2 }, (_, index) => ({
+      id: `n${index + 1}`,
+      title: `层 ${index + 1}`,
+      parentId: index === 0 ? '' : `n${index}`,
+    }))
+    const graph = normalizeAiBuildGraph({ nodes })
+    const issues = validateAiBuildGraph(graph)
+
+    expect(issues.some(issue => issue.code === 'too-deep' && issue.fixable)).toBe(true)
   })
 })

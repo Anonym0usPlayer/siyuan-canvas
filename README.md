@@ -80,8 +80,9 @@ With multiple cards selected, the floating toolbar offers:
 - **Auto-generated canvases** — the Document Assistant plugin can build a `.canvas` from a document's key points or
   summary.
 - **AI Build** — hit the AI Build button in the bottom toolbar, describe a topic, and get a whole canvas at once:
-  cards laid out in layers with parent-child connections already wired. Meant for starting a mind canvas from
-  scratch rather than expanding an existing card.
+  cards laid out in layers or in a radial ring, parent-child connections already wired, related nodes grouped into
+  labeled frames and key nodes accented with the palette. Structures are checked once and repaired automatically
+  before anything is written. Meant for starting a mind canvas from scratch rather than expanding an existing card.
 
 ### Presentation mode
 

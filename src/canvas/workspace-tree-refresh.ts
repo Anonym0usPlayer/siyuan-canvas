@@ -173,12 +173,14 @@ export function createWorkspaceTreeAutoRefresh(
     win?.removeEventListener?.("focus", schedule)
     doc?.removeEventListener?.("visibilitychange", handleVisibilityChange)
 
+    // win 可能是真实 window（其 clearTimeout 只接受 number），这里按自身的最小接口调用。
+    const windowLike = win as WorkspaceWindowLike | null | undefined
     if (timer !== null) {
-      win?.clearTimeout?.(timer)
+      windowLike?.clearTimeout?.(timer)
       timer = null
     }
     if (pollTimer !== null) {
-      win?.clearInterval?.(pollTimer)
+      windowLike?.clearInterval?.(pollTimer)
       pollTimer = null
     }
   }

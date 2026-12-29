@@ -2207,6 +2207,9 @@ async function handleAiBuild() {
       card.height = placement.height
       card.x = placement.x
       card.y = placement.y
+      if (spec.color) {
+        card.color = spec.color
+      }
       newNodes.push(card)
       nodeIdBySpecId.set(spec.id, card.id)
     }
@@ -2215,14 +2218,28 @@ async function handleAiBuild() {
       throw new Error(t("aiBuildEmptyResult") || "模型没有生成任何卡片")
     }
 
+    // 分组框要排在卡片之前，JSON Canvas 中先出现的节点在下层，否则会盖住卡片。
+    const groupColors = ["2", "4", "5", "6", "3", "1"]
+    const newGroupNodes: CanvasNode[] = layout.groups.map((box, index) => {
+      const group = createCanvasNode("group") as any
+      group.label = box.label
+      group.x = box.x
+      group.y = box.y
+      group.width = box.width
+      group.height = box.height
+      group.color = groupColors[index % groupColors.length]
+      return group
+    })
+
     const newEdges: CanvasEdge[] = []
     for (const edge of graph.edges) {
       const fromNode = nodeIdBySpecId.get(edge.from)
       const toNode = nodeIdBySpecId.get(edge.to)
       if (!fromNode || !toNode) continue
       const canvasEdge = createCanvasEdge(fromNode, toNode) as any
-      canvasEdge.fromSide = "right"
-      canvasEdge.toSide = "left"
+      // 模型给了方向就用它的，否则保持「从右到左」的水平树习惯。
+      canvasEdge.fromSide = edge.fromSide || "right"
+      canvasEdge.toSide = edge.toSide || "left"
       if (edge.label) {
         canvasEdge.label = edge.label
       }
@@ -2231,7 +2248,7 @@ async function handleAiBuild() {
 
     editor.commitDocument({
       ...editor.state.document,
-      nodes: [...existingNodes, ...newNodes],
+      nodes: [...existingNodes, ...newGroupNodes, ...newNodes],
       edges: [...editor.state.document.edges, ...newEdges],
     })
 
@@ -2242,7 +2259,14 @@ async function handleAiBuild() {
     }
     void nextTick(() => editor.centerSelectionInViewport())
 
-    showMessage(t("aiBuildSuccess", { count: newNodes.length }) || `AI 已构建 ${newNodes.length} 个卡片`, 3000, "info")
+    const successText = t("aiBuildSuccess", { count: newNodes.length }) || `AI 已构建 ${newNodes.length} 个卡片`
+    if (graph.issues?.length) {
+      // 自修后仍有结构问题：结构已落库，只提示用户按需手动整理。
+      showMessage(`${successText}；${graph.issues.length} 处结构待整理`, 4000, "warning")
+    }
+    else {
+      showMessage(successText, 3000, "info")
+    }
   }
   catch (err: any) {
     console.error("[AI Build] Build failed:", err)
