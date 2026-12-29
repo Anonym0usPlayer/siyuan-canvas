@@ -1,55 +1,215 @@
-# SiYuan Canvas
+# Canvas — an Obsidian-compatible canvas plugin for SiYuan
 
 **English** · [简体中文](README_zh_CN.md)
 
-SiYuan Canvas is a SiYuan plugin for importing, editing, and exporting Obsidian `.canvas` files using the open JSON Canvas format.
-![image](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501190639-s2lebrh.png)
+[![Version](https://img.shields.io/badge/version-1.5.5-2ea44f)](CHANGELOG.md)
+[![SiYuan](https://img.shields.io/badge/SiYuan-%E2%89%A52.10.14-3b82f6)](https://github.com/siyuan-note/siyuan)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![JSON Canvas](https://img.shields.io/badge/format-JSON_Canvas-8b5cf6)](https://github.com/obsidianmd/jsoncanvas)
 
-## Core Features & What it does
+Canvas opens, edits, and creates Obsidian `.canvas` files directly inside SiYuan. It is built on the open
+[JSON Canvas](https://github.com/obsidianmd/jsoncanvas) format, so the same file keeps working in both apps —
+no conversion, no lock-in, no hopping between two note-taking tools.
 
-- **Auto-save**: Your workspace is automatically saved as you edit, allowing you to focus purely on your ideas.
-- **Presentation Mode (New)**: Record a playback path through your canvas and present your ideas linearly. During playback, the background is masked to highlight the current node, guiding your audience through complex networks of thought.
-- **Mobile Support (New)**: Fully supports view-only mode on mobile devices with pinch-to-zoom capabilities, so you can review your canvas anywhere.
-- **Rich Visuals (New)**: Toggle node headers off for a minimal look (while keeping dragging intact), and apply vibrant new themes like Cold Rainbow and Cyber Neon.
-- Opens standard `.canvas` files from the SiYuan workspace and imports local `.canvas` files for editing inside SiYuan.
-- Edits `text`, `file`, `link`, and `group` nodes.
-- Creates and edits edges with side anchors and labels.
-- Preserves unknown JSON Canvas fields during parse and save for maximum compatibility.
+![Canvas workspace](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501190639-s2lebrh.png)
 
 <video controls="controls" src="https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/4月22日1-20260422214002-iw8j5j0.mp4"></video>
 
-## Use Cases
+## Highlights
 
-- **Knowledge Structuring**: Visually map out your thoughts using cards and connections. Group them by themes to form a comprehensive knowledge network.
-- **Presentations & Briefings**: Use the new presentation mode to walk your audience through your canvas step by step, turning a non-linear graph into a clear, linear story.
-- **Cross-Tool Collaboration**: Seamlessly share `.canvas` files between SiYuan and Obsidian. Edit in SiYuan and save back to standard `.canvas` format.
-- **Project Planning**: Organize tasks using text cards, denote dependencies with edges, use groups for project phases, and color-code priorities.
-- **Reference Collection**: Paste images directly from your clipboard and embed SiYuan documents or other canvases. Keep all references in one unified visual workspace.
+- **Native SiYuan integration** — a Dock panel for the workspace document tree and the inspector, drag `.canvas`
+  files from the document tree or your file manager, and embed live canvas previews in ordinary documents.
+- **Editing that keeps up with your thinking** — silent auto-save, undo/redo, multi-select layout tools,
+  alignment guides, minimap, and viewport culling that keeps large canvases smooth.
+- **A canvas that is not a dead picture** — cards can render Markdown, Mermaid diagrams, ECharts charts, or live
+  SQL query results, and can sprout relation graphs or be explored with an LLM.
+- **Presentation mode** — record a playback path and walk an audience through a non-linear graph step by step.
+- **Two-way Obsidian compatibility** — unknown fields in the JSON Canvas spec are preserved on save, and edges,
+  groups, colors, and side anchors round-trip faithfully.
 
-## Current Interaction Model
+## Features
 
-- Open a blank canvas from the top bar or command palette.
-- Use the top toolbar to start a new canvas, import a local `.canvas` file, or use "Save As".
-- Activate the canvas surface to reveal the bottom toolbar for adding text, file, connect, and group actions.
-- Drag node headers to move cards (or drag from the top if headers are hidden).
-- Drag the bottom-right handle to resize cards.
-- Edit node and edge properties in the right inspector.
-- Double-click link nodes to open the URL.
-- Double-click `.canvas` file nodes to open them in a new plugin tab.
-- Use the create-edge dialog or floating edge toolbar to create and adjust connections.
-- Fast preview: Use `Ctrl+Shift+Alt+C` to insert a canvas preview right into your current document.
+### Cards and connections
 
-## Project Structure
+Four card types, all editable in place:
 
-- `src/index.ts` keeps the plugin lifecycle thin and delegates runtime detection, tab wiring, settings UI, and canvas embed command execution to focused helpers in `src/canvas/`.
-- `src/canvas/use-canvas-editor.ts` is the editor composition entry, with file actions, file-node metadata, pointer gestures, selection toolbar UI, and workspace tree helpers split into dedicated modules.
-- `src/components/canvas/CanvasWorkspace.vue` remains the main workspace composition view, with `CanvasFileCard.vue`, `CanvasCreateEdgeDialog.vue`, and workspace context-menu helpers extracting focused UI behavior from the large SFC.
-- `src/canvas/workspace-tree-core.ts` and `src/canvas/canvas-embed-command.ts` isolate pure workspace tree logic and embed-command orchestration behind testable dependency-injected APIs.
-- `src/canvas/file-target-resolution.ts`, `src/canvas/file-target-preview.ts`, and `src/canvas/file-preview-fallbacks.ts` now form the primary file preview pipeline, while older `file-node-*` modules are compatibility adapters.
-- `src/canvas/siyuan-file-node-lookups.ts` contains pure lookup logic for SiYuan document and asset resolution, with runtime SQL access isolated in `src/canvas/siyuan-kernel-file-node-lookups.ts`.
-- `tests/` mirrors the canvas modules with focused Vitest coverage for editor flows, plugin lifecycle, theme sync, display helpers, parsing, geometry, and persistence.
+| Card | Purpose | Examples |
+| --- | --- | --- |
+| **Text** | Ideas, notes, meeting minutes | Markdown with headings, lists, code blocks, quotes |
+| **Note** | Link a SiYuan document, block, image asset, or nested canvas (JSON Canvas `file` node) | Double-click to jump to the source |
+| **Link** | A web address | References, external docs |
+| **Group** | Visually group related cards | Themes, phases, priorities |
 
-## Notes
+- Text cards render GFM Markdown, **Mermaid** flowcharts and **ECharts** charts.
+- Note cards resolve SiYuan documents, block IDs, workspace images, and nested `.canvas` files; double-click opens them
+  in a new tab, and a note card shows a generated preview thumbnail.
+- Paste images from the clipboard to create note cards instantly.
+- Drag from any of the four side anchors to create an edge; edges support labels, arrow heads, and colors, and their
+  endpoints can be dragged onto another card or into empty space to delete.
+- Selecting a single card can highlight its direct edges, labels, and neighbors (optional) to trace a local subgraph.
 
-- The plugin targets the open JSON Canvas format maintained by `obsidianmd/jsoncanvas`.
-- The current implementation prioritizes file-format compatibility and core editing over full visual parity with Obsidian Canvas.
+![Edges and labels](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501191812-6nsesw1.png)
+
+### Layout and organization
+
+With multiple cards selected, the floating toolbar offers:
+
+- **Align** — left / horizontal center / right / top / vertical center / bottom
+- **Arrange** — row, column, grid (columns computed automatically)
+- **Distribute** — even horizontal / vertical spacing
+- **Stretch** — fill the selection horizontally or vertically
+- **Z-order** — bring to front, send to back, move up, move down
+- **Group / ungroup**, with collapsible groups
+- Duplicate with `Ctrl`-drag, or `Ctrl + Shift`-drag to constrain to one axis
+- Optional alignment guides with snapping, a whole-canvas minimap, and a HEX color picker with recent colors
+
+![Layout tools](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501190246-cbut0pi.png)
+
+### Living content
+
+- **SQL query cards** — bind a card to a SQL query and it renders matching blocks and documents live; drag results out
+  as new cards.
+- **Sprout** — expand a note card into its outlinks, backlinks, or child documents as a relation graph.
+- **AI Explore** — send a card's content (plus its upstream edge context) to an LLM and get new cards and edges arranged
+  on the canvas automatically. Works with the SiYuan provider settings, OpenAI Chat Completions, OpenAI Responses,
+  Anthropic Messages, or Gemini, and integrates with the *API Switcher* plugin.
+- **Auto-generated canvases** — the Document Assistant plugin can build a `.canvas` from a document's key points or
+  summary.
+
+### Presentation mode
+
+- **Record a path** — add cards in the order you want to talk about them; edit, extend, or truncate the path later.
+- **Play it back** — zoom-and-center or a dark background mask with configurable opacity highlights the current card.
+- **Auto play** — advance on a configurable interval, with an optional forced 100% scale.
+
+### Native SiYuan touches
+
+- **Dock panel** — browse `.canvas` files in a native side panel and edit the selected node or edge in the inspector.
+- **Canvas previews inside documents** — type `/` and choose *Insert Canvas Preview*, or press `Ctrl+Shift+Alt+C`;
+  switch between an embedded preview block and a plain canvas link. Previews refresh themselves after the canvas is
+  edited and saved.
+- **Drag and drop** — drag a `.canvas` from the document tree to get a preview card, or drag any local file into the
+  canvas; other local files open with the system default application.
+- **Text card → document** — convert a text card into a real SiYuan document.
+- **Export** — export the entire canvas or just the current view to PNG, with a white, transparent, or custom background.
+
+### Input and comfort
+
+- Mouse wheel zooms around the cursor (0.1× – 2.5×); trackpad two-finger pan and pinch-to-zoom are supported and
+  distinguished from wheel zoom.
+- Right-drag to pan, box-select on empty space, `Ctrl`/`Shift`-click to multi-select.
+- View-only mode with pinch-to-zoom on mobile and browser-mobile frontends.
+- Four color themes — Classic Rainbow, Cool Rainbow, Retro Earth, Cyber Neon — plus an optional header-less minimal card style.
+
+![Themes](https://raw.githubusercontent.com/famotime/siyuan-canvas/main/assets/image-20260501190509-pq8cjvq.png)
+
+## Installation
+
+### From the SiYuan marketplace
+
+Open **Settings → Marketplace → Plugins**, search for **Canvas**, install, and enable it.
+
+### Manually
+
+1. Download `package.zip` from the latest release.
+2. Extract it into `{workspace}/data/plugins/siyuan-canvas/`.
+3. Restart SiYuan and enable **Canvas** in **Settings → Marketplace → Downloaded**.
+
+Requires SiYuan **2.10.14** or newer.
+
+## Getting started
+
+1. Click the Canvas icon in the Dock, or run the command **Open canvas workspace**.
+2. Create a blank canvas, open an existing `.canvas` by path, or import a local `.canvas` file.
+3. Double-click empty space to add a text card, or use the bottom toolbar to add text, note, link, and group cards.
+4. Drag a card's header to move it (or its top edge when headers are hidden), drag the corner handle to resize.
+5. Drag a side anchor to the next card to connect them, then label the edge in the inspector.
+6. Everything is auto-saved; `Ctrl+S` forces a save and reports conflicts if the file changed on disk.
+
+## Shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Save | `Ctrl + S` |
+| Undo / redo | `Ctrl + Z` / `Ctrl + Y` (`Ctrl + Shift + Z`) |
+| Select all | `Ctrl + A` |
+| Duplicate selection | `Ctrl + D` |
+| Delete selection | `Delete` / `Backspace` |
+| Command palette | `Ctrl + K` |
+| Zoom in / out / actual size | `Shift + +` / `Shift + -` / `Shift + 0` |
+| Fit to content | `F` |
+| Add a note card | `[[` or `【【` |
+| Add a child / sibling node | `Tab` / `Enter` |
+| Create a text card at the cursor | Double-click empty area |
+| Edit a card | Double-click the card |
+| Insert a canvas preview into a document | `/` → *Insert Canvas Preview*, or `Ctrl+Shift+Alt+C` |
+| Cancel edit / deselect | `Esc` |
+
+## Settings
+
+Organized into four groups in **Settings → Canvas**:
+
+- **Basic** — default canvas directory, note creation directory, external-change detection, debug logging.
+- **Display** — color theme, node headers, minimap, drag alignment guides, relation highlighting, auto-created text card
+  when dragging a connection into empty space.
+- **Presentation** — playback style, forced 100% scale, mask opacity, auto-play interval.
+- **AI Services** — enable AI Explore, protocol and provider, base URL, API key, model, timeout, temperature, token
+  limit, plus model discovery and connection testing.
+
+## Compatibility
+
+- Follows the open JSON Canvas format maintained by [`obsidianmd/jsoncanvas`](https://github.com/obsidianmd/jsoncanvas).
+- Unknown fields are preserved on save, so files created by other tools survive a round trip.
+- Canvas-specific extras (presentation paths, card metadata) live in additional fields that Obsidian ignores.
+- The implementation prioritizes file-format compatibility and a solid editing experience over pixel-perfect visual
+  parity with Obsidian Canvas.
+
+## Development
+
+```bash
+pnpm install     # install dependencies
+pnpm dev         # watch build
+pnpm build       # production bundle into dist/, then verify the package
+pnpm test        # run the Vitest suite
+pnpm lint        # lint (see note below)
+```
+
+Set `VITE_SIYUAN_WORKSPACE_PATH` in `.env` to copy watch builds into a live SiYuan workspace.
+
+A quick tour of the source:
+
+- `src/index.ts` — plugin lifecycle only: tab type, Dock registration, commands, slash menu, settings entry.
+- `src/canvas/` — the editor core: `use-canvas-editor*.ts` composables, `document*.ts` node/edge/layout logic,
+  `canvas-embed-*.ts` document previews, `file-target-*.ts` file preview pipeline, viewport and gesture helpers.
+- `src/components/canvas/` — workspace shell, document tree, inspector, minimap, presentation controller, icon registry.
+- `tests/` — focused Vitest coverage mirroring the canvas modules.
+
+Notes:
+
+- `.canvas` files are plain JSON; keep them small enough to diff readably if you track them in Git.
+- `pnpm lint` currently fails on a pre-existing invalid `vue/object-property-newline` option in `eslint.config.mjs`
+  (`allowMultiplePropertiesPerLine`); this is unrelated to code changes.
+
+## FAQ
+
+**Does editing in SiYuan break my Obsidian canvas?**
+No. The file stays valid JSON Canvas, and fields SiYuan does not understand are written back untouched.
+
+**Where are canvases stored?**
+By default under `/data/storage/petal/siyuan-canvas/` in the workspace; change it under **Settings → Canvas → Default
+canvas directory**. Any workspace path works.
+
+**Why can't I edit on mobile?**
+Mobile and browser-mobile frontends run in view-only mode with pinch-to-zoom, because canvas editing relies on pointer
+gestures that are not available there yet.
+
+## Links
+
+- Feedback thread: [画布"无界"，思考有方 —— 一个兼容 Obsidian Canvas 的思源笔记插件 - 链滴](https://ld246.com/article/1777692508369)
+- Development log: [为了让思源笔记用起来更顺手，我打算开发 10 个插件 - 链滴](https://ld246.com/article/1775894033664)
+- JSON Canvas specification: [obsidianmd/jsoncanvas](https://github.com/obsidianmd/jsoncanvas)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+
+## License
+
+[MIT](LICENSE)
