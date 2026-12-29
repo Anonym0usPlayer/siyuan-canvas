@@ -74,7 +74,8 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   let aiFetchModelsButton: HTMLButtonElement | null = null
   let aiTestConnectionButton: HTMLButtonElement | null = null
   let aiModelInput: HTMLInputElement | null = null
-  let aiModelDatalist: HTMLDataListElement | null = null
+  let aiModelSelect: HTMLSelectElement | null = null
+  let aiModelCustomActive = false
   let aiActionStatus: HTMLElement | null = null
   let aiActionAbortController: AbortController | null = null
   let aiActionRunning = false
@@ -113,6 +114,60 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
     return draft.aiProtocol
   }
 
+  // 「模型名称」改用与其它设置项一致的原生 b3-select：选项来自「获取模型列表」的结果，
+  // 另附一个「自定义模型…」入口，供手动填写列表之外的模型 ID。
+  const AI_MODEL_CUSTOM_VALUE = "__canvas_custom_model__"
+
+  const renderAiModelOptions = (current: string) => {
+    if (!aiModelSelect) return
+    const models = (draft.aiModels || "").split(",").map(item => item.trim()).filter(Boolean)
+    if (current && !models.includes(current)) {
+      models.unshift(current)
+    }
+    aiModelSelect.innerHTML = ""
+    if (!current || models.length === 0) {
+      const placeholder = document.createElement("option")
+      placeholder.value = ""
+      placeholder.textContent = t("settingsAiModelSelectPlaceholder" as any) || "请选择模型"
+      aiModelSelect.appendChild(placeholder)
+    }
+    for (const name of models) {
+      const option = document.createElement("option")
+      option.value = name
+      option.textContent = name
+      aiModelSelect.appendChild(option)
+    }
+    const custom = document.createElement("option")
+    custom.value = AI_MODEL_CUSTOM_VALUE
+    custom.textContent = t("settingsAiModelCustom" as any) || "自定义模型…"
+    aiModelSelect.appendChild(custom)
+  }
+
+  const syncAiModelField = (
+    controlled = Boolean(isAiControlled?.()),
+    config: any = activeAiConfig,
+    followMode = false,
+  ) => {
+    const current = controlled
+      ? (config?.model || "")
+      : followMode
+        ? (tryResolveCanvasAiConfig(canvasAiConfigFromSettings(draft))?.model || "")
+        : (draft.aiModel || "")
+
+    if (aiModelSelect) {
+      aiModelSelect.disabled = controlled || followMode
+      renderAiModelOptions(current)
+      aiModelSelect.value = aiModelCustomActive && !followMode ? AI_MODEL_CUSTOM_VALUE : current
+    }
+    if (aiModelInput) {
+      aiModelInput.disabled = controlled || followMode
+      aiModelInput.style.display = aiModelCustomActive && !followMode && !controlled ? "" : "none"
+      if (!aiModelCustomActive) {
+        aiModelInput.value = current
+      }
+    }
+  }
+
   const syncAiProtocolFields = (controlled = Boolean(isAiControlled?.()), config: any = activeAiConfig) => {
     const protocol = getDisplayedAiProtocol(controlled, config)
     const isSiyuan = protocol === "siyuan"
@@ -135,19 +190,7 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
 
     const followMode = isSiyuan
       && (draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_EDITOR || draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_AGENT)
-    if (aiModelInput) {
-      aiModelInput.disabled = controlled || followMode
-      if (controlled) {
-        aiModelInput.value = config?.model || ""
-      }
-      else if (followMode) {
-        const resolved = tryResolveCanvasAiConfig(canvasAiConfigFromSettings(draft))
-        aiModelInput.value = resolved?.model || ""
-      }
-      else {
-        aiModelInput.value = draft.aiModel || ""
-      }
-    }
+    syncAiModelField(controlled, config, followMode)
     if (aiFetchModelsButton) aiFetchModelsButton.disabled = controlled || aiActionRunning
     if (aiTestConnectionButton) aiTestConnectionButton.disabled = controlled || aiActionRunning
   }
@@ -188,20 +231,13 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
         return
       }
       draft.aiModels = names.join(", ")
-      if (aiModelDatalist) {
-        aiModelDatalist.innerHTML = ""
-        for (const name of names) {
-          const option = document.createElement("option")
-          option.value = name
-          aiModelDatalist.appendChild(option)
-        }
-      }
       const followMode = draft.aiProtocol === "siyuan"
         && (draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_EDITOR || draft.aiSiyuanProvider === SIYUAN_AI_FOLLOW_AGENT)
-      if (!followMode && aiModelInput && !aiModelInput.value.trim()) {
+      if (!followMode && !isAiControlled?.() && !draft.aiModel.trim()) {
         draft.aiModel = names[0]
-        aiModelInput.value = names[0]
       }
+      aiModelCustomActive = false
+      syncAiModelField(Boolean(isAiControlled?.()), activeAiConfig, followMode)
       await saveDraft()
       setAiActionStatus(
         (t("settingsAiFetchSuccess" as any) || "已获取 {count} 个模型").replace("{count}", String(names.length)),
@@ -562,6 +598,8 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
         select.addEventListener("change", () => {
           draft.aiSiyuanProvider = select.value
           draft.aiModel = ""
+          draft.aiModels = ""
+          aiModelCustomActive = false
           void saveDraft()
           syncAiProtocolFields(false, null)
         })
@@ -614,34 +652,51 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       const field = document.createElement("div")
       field.className = "siyuan-canvas-ai-model-field"
 
-      const row = document.createElement("div")
-      row.className = "siyuan-canvas-ai-model-row"
+      const selectRow = document.createElement("div")
+      selectRow.className = "siyuan-canvas-ai-model-row"
+
+      const select = document.createElement("select")
+      select.dataset.settingKey = "aiModel"
+      select.className = "b3-select fn__flex-center"
+      selectRow.appendChild(select)
+      aiModelSelect = select
+
+      const customRow = document.createElement("div")
+      customRow.className = "siyuan-canvas-ai-model-row"
 
       const input = document.createElement("input")
-      input.dataset.settingKey = "aiModel"
+      input.dataset.settingKey = "aiModelCustom"
       input.className = "b3-text-field fn__flex-center"
       input.type = "text"
-      input.placeholder = "如 gpt-4o-mini"
-      input.setAttribute("list", "siyuan-canvas-ai-model-list")
-      input.value = isControlled && activeAiConfig ? (activeAiConfig.model || "") : (draft.aiModel || "")
-      input.disabled = isControlled
+      input.placeholder = t("settingsAiModelPlaceholder" as any) || "如 gpt-4o-mini"
+      input.style.display = "none"
+      customRow.appendChild(input)
       aiModelInput = input
 
-      const datalist = document.createElement("datalist")
-      datalist.id = "siyuan-canvas-ai-model-list"
-      for (const name of (draft.aiModels || "").split(",").map(item => item.trim()).filter(Boolean)) {
-        const option = document.createElement("option")
-        option.value = name
-        datalist.appendChild(option)
-      }
-      aiModelDatalist = datalist
+      select.addEventListener("change", () => {
+        if (select.value === AI_MODEL_CUSTOM_VALUE) {
+          aiModelCustomActive = true
+          input.style.display = ""
+          input.value = draft.aiModel || ""
+          input.focus()
+          input.select()
+          return
+        }
+        aiModelCustomActive = false
+        input.style.display = "none"
+        draft.aiModel = select.value
+        void saveDraft()
+        syncAiModelField()
+      })
 
-      if (!isControlled) {
-        input.addEventListener("change", () => {
-          draft.aiModel = input.value.trim()
-          void saveDraft()
-        })
-      }
+      input.addEventListener("change", () => {
+        draft.aiModel = input.value.trim()
+        void saveDraft()
+        syncAiModelField()
+      })
+
+      const row = document.createElement("div")
+      row.className = "siyuan-canvas-ai-model-row"
 
       const fetchButton = document.createElement("button")
       fetchButton.type = "button"
@@ -661,11 +716,11 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       testButton.addEventListener("click", () => { void runAiTestConnection() })
       aiTestConnectionButton = testButton
 
-      row.appendChild(input)
       row.appendChild(fetchButton)
       row.appendChild(testButton)
+      field.appendChild(selectRow)
+      field.appendChild(customRow)
       field.appendChild(row)
-      field.appendChild(datalist)
 
       const status = document.createElement("div")
       status.className = "siyuan-canvas-ai-status"
@@ -1888,6 +1943,12 @@ function injectSettingsPanelStyles() {
       flex-wrap: wrap !important;
       gap: 6px !important;
       width: 100% !important;
+    }
+    .siyuan-canvas-ai-model-row select[data-setting-key] {
+      flex: 1 1 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
     }
     .siyuan-canvas-ai-model-row input[data-setting-key] {
       flex: 1 1 100% !important;
