@@ -71,8 +71,10 @@ With multiple cards selected, the floating toolbar offers:
   as new cards.
 - **Sprout** — expand a note card into its outlinks, backlinks, or child documents as a relation graph.
 - **AI Explore** — send a card's content (plus its upstream edge context) to an LLM and get new cards and edges arranged
-  on the canvas automatically. Works with the SiYuan provider settings, OpenAI Chat Completions, OpenAI Responses,
-  Anthropic Messages, or Gemini, and integrates with the *API Switcher* plugin.
+  on the canvas automatically. By default it reuses the AI providers already configured inside SiYuan: pick one of them,
+  or just follow the editor / agent default model, and no separate API key is needed. Direct connections to OpenAI Chat
+  Completions, OpenAI Responses, Anthropic Messages, and Gemini are also supported, and provider config can be shared
+  with the *API Switcher* plugin.
 - **Auto-generated canvases** — the Document Assistant plugin can build a `.canvas` from a document's key points or
   summary.
 
@@ -153,8 +155,9 @@ Organized into four groups in **Settings → Canvas**:
 - **Display** — color theme, node headers, minimap, drag alignment guides, relation highlighting, auto-created text card
   when dragging a connection into empty space.
 - **Presentation** — playback style, forced 100% scale, mask opacity, auto-play interval.
-- **AI Services** — enable AI Explore, protocol and provider, base URL, API key, model, timeout, temperature, token
-  limit, plus model discovery and connection testing.
+- **AI Services** — enable AI Explore, choose the protocol (native SiYuan providers by default, or an external
+  endpoint), provider, base URL, API key, model, timeout, temperature, token limit, plus model discovery and
+  connection testing.
 
 ## Compatibility
 
@@ -191,6 +194,10 @@ Notes:
   (`allowMultiplePropertiesPerLine`); this is unrelated to code changes.
 
 ## FAQ
+
+**Do I need my own API key for AI Explore?**
+No. The default protocol reuses the AI providers already configured in SiYuan's own AI settings (SiYuan 3.x), including
+the "follow editor / agent default model" options. Connecting an external endpoint directly is optional.
 
 **Does editing in SiYuan break my Obsidian canvas?**
 No. The file stays valid JSON Canvas, and fields SiYuan does not understand are written back untouched.
