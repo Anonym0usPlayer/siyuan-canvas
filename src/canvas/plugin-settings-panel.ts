@@ -812,7 +812,11 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
 
       const refreshStatus = async () => {
         if (!resolveContext()) {
-          setBadge(t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间", "error")
+          setBadge(
+            t("settingsAiMcpToolsFailedShort" as any) || "失败",
+            "error",
+            t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间",
+          )
           registerButton.style.display = ""
           removeButton.style.display = "none"
           return
@@ -840,7 +844,11 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       const runAction = async (action: "register" | "unregister") => {
         const context = resolveContext()
         if (!context) {
-          setBadge(t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间", "error")
+          setBadge(
+            t("settingsAiMcpToolsFailedShort" as any) || "失败",
+            "error",
+            t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间",
+          )
           return
         }
         setBusy(true)
@@ -1839,38 +1847,48 @@ function injectSettingsPanelStyles() {
       background-color: var(--b3-switch-checked, #ffffff) !important;
     }
 
-    /* AI 模型名称与操作按钮 */
+    /* AI 模型名称与操作按钮：整体收进思源原生的 200px 操作列，
+       输入框独占一行、按钮换行后右对齐，标签列才不会被挤到折行。 */
     .siyuan-canvas-ai-model-field {
       display: flex !important;
       flex-direction: column !important;
       gap: 6px !important;
-      flex: 0 1 360px !important;
+      flex: 0 0 200px !important;
+      width: 200px !important;
+      max-width: 200px !important;
       min-width: 0 !important;
     }
     .siyuan-canvas-ai-model-row {
       display: flex !important;
       align-items: center !important;
+      justify-content: flex-end !important;
+      flex-wrap: wrap !important;
       gap: 6px !important;
       width: 100% !important;
     }
     .siyuan-canvas-ai-model-row input[data-setting-key] {
-      flex: 1 1 auto !important;
-      width: auto !important;
+      flex: 1 1 100% !important;
+      width: 100% !important;
       min-width: 0 !important;
-      max-width: none !important;
+      max-width: 100% !important;
     }
     .siyuan-canvas-ai-action-btn {
       flex: 0 0 auto !important;
       white-space: nowrap !important;
-      padding: 4px 10px !important;
+      padding: 0 10px !important;
       font-size: 12px !important;
-      height: 32px !important;
+      height: 28px !important;
+      line-height: 1 !important;
     }
     .siyuan-canvas-ai-status {
-      min-height: 16px !important;
+      min-height: 0 !important;
       font-size: 12px !important;
       line-height: 16px !important;
+      text-align: right !important;
       word-break: break-word !important;
+    }
+    .siyuan-canvas-ai-status:empty {
+      display: none !important;
     }
     .siyuan-canvas-ai-status[data-kind="success"] {
       color: var(--b3-theme-success, #2e7d32) !important;
@@ -1879,15 +1897,14 @@ function injectSettingsPanelStyles() {
       color: var(--b3-theme-error, #d32f2f) !important;
     }
 
-    /* 操作型设置项（MCP 工具 / 画布技能）：徽标 + 按钮同一行，避免右侧操作列被长文案撑宽 */
+    /* 操作型设置项（MCP 工具 / 画布技能）：徽标 + 按钮共用 200px 操作列 */
     .siyuan-canvas-ai-action-field {
-      flex: 0 0 auto !important;
       align-items: flex-end !important;
     }
     .siyuan-canvas-ai-action-field .siyuan-canvas-ai-model-row {
       justify-content: flex-end !important;
       gap: 8px !important;
-      width: auto !important;
+      width: 100% !important;
     }
     .siyuan-canvas-ai-badge {
       display: inline-flex !important;
@@ -1901,6 +1918,9 @@ function injectSettingsPanelStyles() {
       font-size: 12px !important;
       line-height: 1 !important;
       white-space: nowrap !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
       color: var(--b3-theme-on-surface-light, #6b7280) !important;
       background-color: var(--b3-theme-surface-lighter, rgba(127, 127, 127, 0.12)) !important;
     }
