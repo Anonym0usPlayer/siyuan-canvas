@@ -84,6 +84,22 @@ With multiple cards selected, the floating toolbar offers:
   labeled frames and key nodes accented with the palette. Structures are checked once and repaired automatically
   before anything is written. Meant for starting a mind canvas from scratch rather than expanding an existing card.
 
+### Agent and MCP tools
+
+The plugin ships its own **MCP server** (`mcp/`), so the agent that already lives in SiYuan can read and build
+boards instead of you copying JSON around.
+
+- **Registered automatically** — on load the plugin adds itself to *Settings → AI → MCP* as the `Canvas` server;
+  the same registration can be done or undone under *Settings → Canvas → AI Services → MCP Tools*.
+- **Six tools** — `canvas_list`, `canvas_read`, `canvas_validate`, `canvas_build` (from an outline), `canvas_layout`,
+  and `canvas_write`.
+- **A matching skill** — install the Canvas skill from the same settings page to teach the agent when to reach for
+  these tools and to follow build → validate → layout → write.
+- **Sandboxed to the workspace** — tools only read and write `.canvas` files under `data`; paths that escape the
+  data directory are rejected, and no kernel API calls or tokens are involved.
+- **Requirements** — a SiYuan build with MCP support (3.9+) and Node.js on the machine; the launcher script resolves
+  node from Homebrew, nvm, volta, and other common locations.
+
 ### Presentation mode
 
 - **Record a path** — add cards in the order you want to talk about them; edit, extend, or truncate the path later.

@@ -71,8 +71,8 @@ async function verifyPackage() {
     }
   }
 
-  // 3. 检查必要基础文件
-  const requiredFiles = ['plugin.json', 'index.js']
+  // 3. 检查必要基础文件（含随包发布的 MCP 服务器）
+  const requiredFiles = ['plugin.json', 'index.js', 'mcp/server.mjs', 'mcp/start.sh', 'mcp/start.cmd']
   const missingFiles = requiredFiles.filter((req) => !zipEntries.includes(req))
   if (missingFiles.length > 0) {
     hasError = true

@@ -20,6 +20,9 @@
 - `document-group.ts` — node grouping and group-member lookup
 - `markdown-sanitize.ts` — HTML escaping, color validation, kramdown stripping, img/span/font allowlist parsing
 - `markdown-preview.ts` — truncation, heading extraction, Markdown→HTML rendering (260 lines)
+- `mcp-tools-register.ts` — register/unregister the bundled Canvas MCP server in SiYuan's `ai.mcp.servers` via `/api/setting/setAI`
+- `ai-canvas-skill.ts` — Canvas SKILL.md content plus install/uninstall through `/api/ai/agent/saveSkill`
+- `plugin-settings-panel.ts` — settings panel sections, AI service fields, MCP and skill action buttons
 
 `src/components/canvas/` key components:
 - `CanvasWorkspace.vue` — main workspace shell with stage, toolbars, and sidebar
@@ -29,6 +32,10 @@
 - `use-canvas-workspace-context-menu.ts` — workspace tree context-menu state and action dispatch
 - `canvas-icon.ts` — `CanvasIcon` Vue component + SVG stroke-fill hardening (83 lines)
 - `canvas-icon-registry.ts` — `CanvasIconName` type (48 icons) + SVG markup dictionary
+
+`mcp/` holds the standalone stdio MCP server shipped with the plugin (zero-dependency Node ESM):
+- `server.mjs` — JSON-RPC 2.0 over stdio; tools `canvas_list/read/validate/build/layout/write`
+- `start.sh` / `start.cmd` — launchers that resolve `node` even when the kernel's GUI PATH lacks it
 
 `tests/` holds Vitest coverage for the canvas modules; mirror production names when adding specs, for example `src/canvas/viewport.ts` -> `tests/canvas-viewport.test.ts`. New modules require companion tests. Use `docs/` for design notes and JSON Canvas references, `developer_docs/` for bundled SiYuan API documentation, `asset/` for static assets, and `sample_canvas/` for example files. Build output goes to `dist/`.
 

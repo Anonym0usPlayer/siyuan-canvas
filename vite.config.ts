@@ -85,6 +85,11 @@ export default defineConfig(({
             src: "./src/i18n/*.json",
             dest: "./i18n/",
           },
+          {
+            // Canvas MCP 服务器（stdio）：独立 Node 脚本，思源内核按 start.sh/start.cmd 拉起
+            src: "./mcp",
+            dest: "./",
+          },
         ],
       }),
     ],

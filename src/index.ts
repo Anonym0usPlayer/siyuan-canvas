@@ -53,6 +53,7 @@ import { getFileText, putFile as siyuanPutFile, readDir as siyuanReadDir, remove
 import { openConfirmDialog } from "@/canvas/confirm-dialog"
 import { createCanvasEditorWorkspaceTree, type CanvasEditorWorkspaceTree } from "@/canvas/use-canvas-editor-workspace-tree"
 import { runCanvasEmbedCommand } from "@/canvas/canvas-embed-command"
+import { findCanvasMcpServer, readCanvasAiSection, registerCanvasMcpTools } from "@/canvas/mcp-tools-register"
 
 import "@/index.scss"
 
@@ -170,6 +171,8 @@ export default class SiyuanCanvasPlugin extends Plugin {
         unmountCanvasDockApp(this.element)
       },
     })
+
+    void this.ensureCanvasMcpRegistered()
 
     this.addCommand({
       langKey: "openCanvas",
@@ -405,6 +408,33 @@ export default class SiyuanCanvasPlugin extends Plugin {
       isAiControlled: () => !!this.activeAiConfig.value,
       getActiveAiConfig: () => this.activeAiConfig.value,
     })
+  }
+
+  /**
+   * 首次加载时把 Canvas MCP 服务器写进思源的 AI 配置；已注册时什么都不做。
+   * 失败只在控制台提示，不打断插件启动。
+   */
+  private async ensureCanvasMcpRegistered(): Promise<void> {
+    if (!this.isLocal || this.isBrowser || this.isMobile) {
+      return
+    }
+    const workspaceDir = (window as any).siyuan?.config?.system?.workspaceDir
+    if (typeof workspaceDir !== "string" || !workspaceDir) {
+      return
+    }
+    try {
+      const ai = await readCanvasAiSection()
+      if (findCanvasMcpServer(ai?.mcp?.servers)) {
+        return
+      }
+      const result = await registerCanvasMcpTools({ pluginName: this.name, workspaceDir })
+      if (!result.ok) {
+        console.warn("[siyuan-canvas] 注册 Canvas MCP 工具失败:", result.message)
+      }
+    }
+    catch (error) {
+      console.warn("[siyuan-canvas] 注册 Canvas MCP 工具失败:", error)
+    }
   }
 
   private async insertCanvasEmbedFromCommand(protyle?: IProtyle, nodeElement?: HTMLElement): Promise<void> {

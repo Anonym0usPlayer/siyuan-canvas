@@ -18,6 +18,17 @@ import {
   testCanvasAiConnection,
   tryResolveCanvasAiConfig,
 } from "@/canvas/ai-protocol"
+import {
+  findCanvasMcpServer,
+  readCanvasAiSection,
+  registerCanvasMcpTools,
+  unregisterCanvasMcpTools,
+} from "@/canvas/mcp-tools-register"
+import {
+  installCanvasSkill,
+  isCanvasSkillInstalled,
+  removeCanvasSkill,
+} from "@/canvas/ai-canvas-skill"
 
 let activeSettingsAiConfigCleanup: (() => void) | null = null
 
@@ -735,6 +746,161 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
   })
 
   setting.addItem({
+    title: t("settingsAiMcpToolsTitle" as any) || "MCP 工具",
+    description:
+      t("settingsAiMcpToolsDescription" as any)
+      || "把 Canvas 画布工具注册为思源可用的 MCP 服务器，内置智能体就能读取与生成画布",
+    createActionElement: () => {
+      const wrapper = document.createElement("div")
+      wrapper.className = "siyuan-canvas-ai-model-field"
+      wrapper.dataset.settingKey = "aiMcpTools"
+
+      const row = document.createElement("div")
+      row.className = "siyuan-canvas-ai-model-row"
+
+      const status = document.createElement("div")
+      status.className = "siyuan-canvas-ai-status"
+      status.dataset.aiAction = "mcp-status"
+
+      const resolveContext = () => {
+        const workspaceDir = (window as any).siyuan?.config?.system?.workspaceDir
+        if (typeof workspaceDir !== "string" || !workspaceDir) {
+          return null
+        }
+        return { pluginName, workspaceDir }
+      }
+
+      const setStatus = (text: string, kind: "" | "ok" | "error") => {
+        status.textContent = text
+        status.dataset.kind = kind
+      }
+
+      const refreshStatus = async () => {
+        const context = resolveContext()
+        if (!context) {
+          setStatus(t("settingsAiMcpToolsNoWorkspace" as any) || "未读取到工作空间路径", "error")
+          return
+        }
+        try {
+          const ai = await readCanvasAiSection()
+          const server = findCanvasMcpServer(ai?.mcp?.servers)
+          setStatus(
+            server
+              ? (t("settingsAiMcpToolsRegistered" as any) || "已注册，思源会自动连接该服务器")
+              : (t("settingsAiMcpToolsNotRegistered" as any) || "尚未注册"),
+            server ? "ok" : "",
+          )
+        }
+        catch {
+          setStatus(t("settingsAiMcpToolsReadFailed" as any) || "读取思源 AI 配置失败", "error")
+        }
+      }
+
+      const runAction = async (action: "register" | "unregister") => {
+        const context = resolveContext()
+        if (!context) {
+          setStatus(t("settingsAiMcpToolsNoWorkspace" as any) || "未读取到工作空间路径", "error")
+          return
+        }
+        setStatus(t("settingsAiMcpToolsBusy" as any) || "正在写入思源 AI 配置...", "")
+        try {
+          const result = action === "register"
+            ? await registerCanvasMcpTools(context)
+            : await unregisterCanvasMcpTools(context)
+          setStatus(result.message, result.ok ? "ok" : "error")
+        }
+        catch (error) {
+          setStatus(String((error as Error)?.message || error), "error")
+        }
+      }
+
+      const registerButton = document.createElement("button")
+      registerButton.type = "button"
+      registerButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      registerButton.dataset.aiAction = "mcp-register"
+      registerButton.textContent = t("settingsAiMcpToolsRegister" as any) || "注册到思源"
+      registerButton.addEventListener("click", () => { void runAction("register") })
+
+      const removeButton = document.createElement("button")
+      removeButton.type = "button"
+      removeButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      removeButton.dataset.aiAction = "mcp-unregister"
+      removeButton.textContent = t("settingsAiMcpToolsUnregister" as any) || "移除"
+      removeButton.addEventListener("click", () => { void runAction("unregister") })
+
+      row.appendChild(registerButton)
+      row.appendChild(removeButton)
+      wrapper.appendChild(row)
+      wrapper.appendChild(status)
+      void refreshStatus()
+
+      return wrapper
+    },
+  })
+
+  setting.addItem({
+    title: t("settingsAiCanvasSkillTitle" as any) || "画布技能",
+    description:
+      t("settingsAiCanvasSkillDescription" as any)
+      || "安装一段画布使用说明（技能），思源智能体在需要画布时会自动加载并调用 Canvas MCP 工具",
+    createActionElement: () => {
+      const wrapper = document.createElement("div")
+      wrapper.className = "siyuan-canvas-ai-model-field"
+      wrapper.dataset.settingKey = "aiCanvasSkill"
+
+      const row = document.createElement("div")
+      row.className = "siyuan-canvas-ai-model-row"
+
+      const status = document.createElement("div")
+      status.className = "siyuan-canvas-ai-status"
+      status.dataset.aiAction = "skill-status"
+
+      const setStatus = (text: string, kind: "" | "ok" | "error") => {
+        status.textContent = text
+        status.dataset.kind = kind
+      }
+
+      const refreshStatus = async () => {
+        const installed = await isCanvasSkillInstalled()
+        setStatus(
+          installed
+            ? (t("settingsAiCanvasSkillInstalled" as any) || "已安装")
+            : (t("settingsAiCanvasSkillNotInstalled" as any) || "未安装"),
+          installed ? "ok" : "",
+        )
+      }
+
+      const runAction = async (action: "install" | "remove") => {
+        setStatus(t("settingsAiMcpToolsBusy" as any) || "正在写入思源配置...", "")
+        const result = action === "install" ? await installCanvasSkill() : await removeCanvasSkill()
+        setStatus(result.message, result.ok ? "ok" : "error")
+      }
+
+      const installButton = document.createElement("button")
+      installButton.type = "button"
+      installButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      installButton.dataset.aiAction = "skill-install"
+      installButton.textContent = t("settingsAiCanvasSkillInstall" as any) || "安装技能"
+      installButton.addEventListener("click", () => { void runAction("install") })
+
+      const removeButton = document.createElement("button")
+      removeButton.type = "button"
+      removeButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      removeButton.dataset.aiAction = "skill-remove"
+      removeButton.textContent = t("settingsAiCanvasSkillRemove" as any) || "移除"
+      removeButton.addEventListener("click", () => { void runAction("remove") })
+
+      row.appendChild(installButton)
+      row.appendChild(removeButton)
+      wrapper.appendChild(row)
+      wrapper.appendChild(status)
+      void refreshStatus()
+
+      return wrapper
+    },
+  })
+
+  setting.addItem({
     title: t("settingsEnableAiSearchTitle" as any) || "启用 AI 探索",
     description: t("settingsEnableAiSearchDescription" as any) || "是否在选中卡片时提供 AI 探索功能",
     createActionElement: () => {
@@ -1045,6 +1211,8 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
         "aiRequestTimeoutSeconds",
         "aiTemperature",
         "aiMaxTokens",
+        "aiMcpTools",
+        "aiCanvasSkill",
         "enableAiSearch",
         "aiSearchCardCount",
         "aiSearchContentRichness",

@@ -1,0 +1,149 @@
+/**
+ * Canvas 画布技能（P1）的安装与卸载。
+ *
+ * 技能本身是一段 SKILL.md：告诉思源智能体「什么时候该画布、先发现 MCP 服务、
+ * 按 build → validate → layout → write 的顺序调用 Canvas MCP 工具」。
+ * 写入走内核自己的技能接口，启用状态写进 `ai.agent.skills.userEnabled`。
+ */
+
+import { fetchSyncPost } from "siyuan"
+import { readCanvasAiSection, type CanvasAiSection } from "@/canvas/mcp-tools-register"
+
+export const CANVAS_SKILL_NAME = "siyuan-canvas"
+
+export interface CanvasSkillResult {
+  ok: boolean
+  message: string
+}
+
+export function buildCanvasSkillMarkdown(): string {
+  return `---
+name: ${CANVAS_SKILL_NAME}
+description: 用 Canvas MCP 服务器创建、修改、排布思源的 .canvas 画布（思维导图/白板/流程图）。当用户要求画布、白板、思维导图、流程图、知识图谱，或提到 reorganize/rearrange a .canvas file 时使用。
+---
+
+# Canvas 画布技能
+
+## 前置条件
+
+本技能依赖 **Canvas MCP 服务器**（在「设置 → 插件 → Canvas → MCP 工具」中注册）。
+工具名形如 \`mcp_Canvas_canvas_build\`。
+
+如果当前会话的可用工具里没有这些名字，说明服务还没加载：
+先调用 \`mcp\` 工具的 \`action:"list"\` 查看服务列表，找到 Canvas 服务，
+再用 \`action:"load"\` 和该服务的 \`server\` 参数加载，下一轮就能看到画布工具。
+
+## 工具
+
+| 工具 | 用途 |
+| --- | --- |
+| \`canvas_list\` | 列出 data 目录下的 .canvas 文件，可按目录和关键字过滤 |
+| \`canvas_read\` | 读取画布的 nodes/edges，返回摘要 |
+| \`canvas_validate\` | 校验结构：id 唯一、类型合法、边引用的节点存在 |
+| \`canvas_build\` | 按 \`sections\`/\`links\`/\`columns\` 大纲生成画布 JSON |
+| \`canvas_layout\` | 自动排布：分组内卡片按列流式排列，列宽固定 |
+| \`canvas_write\` | 写入（覆盖）画布文件，写入前会自动校验 |
+
+## 标准流程
+
+1. 需要新建时用 \`canvas_build\`，需要改造已有画布时先 \`canvas_read\`。
+2. \`canvas_validate\` 确认没有结构错误。
+3. \`canvas_layout\` 让卡片对齐、分组包住成员。
+4. \`canvas_write\` 落盘，\`path\` 使用相对 data 的路径，例如 \`/我的画布/项目.canvas\`。
+
+## 约定
+
+- 颜色只用 \`"1"\` 到 \`"6"\` 或留空，不要写其他值。
+- 每条边必须有 \`fromNode\`/\`toNode\`，且指向已存在的节点 id。
+- 分组是 \`type:"group"\` 的节点，成员由几何包含关系决定。
+- 卡片标题尽量控制在 20 字以内，正文要点用短句。
+- 用户用中文提问时，画布内容也保持中文。
+`
+}
+
+function unwrap<T>(response: any): { ok: boolean, msg: string, data: T | null } {
+  const code = (response as { code?: number } | null)?.code
+  const msg = (response as { msg?: string } | null)?.msg || ""
+  if (typeof code !== "number") {
+    return { ok: false, msg: "思源没有返回可用的响应", data: null }
+  }
+  if (code !== 0) {
+    return { ok: false, msg: msg || "未知错误", data: null }
+  }
+  return { ok: true, msg: "", data: ((response as { data?: T }).data ?? null) as T | null }
+}
+
+export async function isCanvasSkillInstalled(): Promise<boolean> {
+  try {
+    const response = await fetchSyncPost("/api/ai/agent/lsUserSkills", {})
+    const result = unwrap<Array<{ name?: string }>>(response)
+    if (!result.ok || !Array.isArray(result.data)) {
+      return false
+    }
+    return result.data.some((skill) => skill?.name === CANVAS_SKILL_NAME)
+  }
+  catch {
+    return false
+  }
+}
+
+function withSkillEnabled(ai: CanvasAiSection, enabled: boolean): CanvasAiSection {
+  const agent = (ai.agent && typeof ai.agent === "object" ? ai.agent : {}) as Record<string, any>
+  const skills = (agent.skills && typeof agent.skills === "object" ? agent.skills : {}) as Record<string, any>
+  const current: string[] = Array.isArray(skills.userEnabled)
+    ? skills.userEnabled.filter((name: unknown) => typeof name === "string")
+    : []
+  const next = enabled
+    ? Array.from(new Set([...current, CANVAS_SKILL_NAME]))
+    : current.filter((name) => name !== CANVAS_SKILL_NAME)
+  return { ...ai, agent: { ...agent, skills: { ...skills, userEnabled: next } } }
+}
+
+async function setSkillEnabled(enabled: boolean): Promise<CanvasSkillResult> {
+  const ai = await readCanvasAiSection()
+  if (!ai) {
+    return { ok: false, message: "读取思源 AI 配置失败" }
+  }
+  const response = await fetchSyncPost("/api/setting/setAI", withSkillEnabled(ai, enabled))
+  const result = unwrap<unknown>(response)
+  if (!result.ok) {
+    return { ok: false, message: `更新技能启用状态失败：${result.msg}` }
+  }
+  return { ok: true, message: "" }
+}
+
+export async function installCanvasSkill(): Promise<CanvasSkillResult> {
+  try {
+    const response = await fetchSyncPost("/api/ai/agent/saveSkill", {
+      name: CANVAS_SKILL_NAME,
+      content: buildCanvasSkillMarkdown(),
+    })
+    const saved = unwrap<null>(response)
+    if (!saved.ok) {
+      return { ok: false, message: `写入技能失败：${saved.msg}` }
+    }
+    const enabled = await setSkillEnabled(true)
+    if (!enabled.ok) {
+      return { ok: true, message: "技能已写入，但自动启用失败，请在 设置 → AI → 技能 中手动启用" }
+    }
+    return { ok: true, message: "已安装并启用 Canvas 画布技能" }
+  }
+  catch (error) {
+    return { ok: false, message: String((error as Error)?.message || error) }
+  }
+}
+
+export async function removeCanvasSkill(): Promise<CanvasSkillResult> {
+  try {
+    const response = await fetchSyncPost("/api/ai/agent/removeSkill", { name: CANVAS_SKILL_NAME })
+    const removed = unwrap<null>(response)
+    if (!removed.ok) {
+      return { ok: false, message: `移除技能失败：${removed.msg}` }
+    }
+    await setSkillEnabled(false)
+    return { ok: true, message: "已移除 Canvas 画布技能" }
+  }
+  catch (error) {
+    return { ok: false, message: String((error as Error)?.message || error) }
+  }
+}
