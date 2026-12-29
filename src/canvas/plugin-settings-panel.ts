@@ -25,7 +25,9 @@ import {
   unregisterCanvasMcpTools,
 } from "@/canvas/mcp-tools-register"
 import {
+  enableCanvasSkill,
   installCanvasSkill,
+  isCanvasSkillEnabled,
   isCanvasSkillInstalled,
   removeCanvasSkill,
 } from "@/canvas/ai-canvas-skill"
@@ -813,9 +815,9 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       const refreshStatus = async () => {
         if (!resolveContext()) {
           setBadge(
-            t("settingsAiMcpToolsFailedShort" as any) || "失败",
+            t("settingsAiMcpToolsUnavailableShort" as any) || "不可用",
             "error",
-            t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间",
+            t("settingsAiMcpToolsNoWorkspace" as any) || "未读取到工作空间路径，请在思源桌面端操作",
           )
           registerButton.style.display = ""
           removeButton.style.display = "none"
@@ -845,9 +847,9 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
         const context = resolveContext()
         if (!context) {
           setBadge(
-            t("settingsAiMcpToolsFailedShort" as any) || "失败",
+            t("settingsAiMcpToolsUnavailableShort" as any) || "不可用",
             "error",
-            t("settingsAiMcpToolsNoWorkspace" as any) || "未找到工作空间",
+            t("settingsAiMcpToolsNoWorkspace" as any) || "未读取到工作空间路径，请在思源桌面端操作",
           )
           return
         }
@@ -901,6 +903,12 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       installButton.dataset.aiAction = "skill-install"
       installButton.textContent = t("settingsAiCanvasSkillInstall" as any) || "安装技能"
 
+      const enableButton = document.createElement("button")
+      enableButton.type = "button"
+      enableButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
+      enableButton.dataset.aiAction = "skill-enable"
+      enableButton.textContent = t("settingsAiCanvasSkillEnable" as any) || "启用"
+
       const removeButton = document.createElement("button")
       removeButton.type = "button"
       removeButton.className = "b3-button b3-button--outline siyuan-canvas-ai-action-btn"
@@ -909,31 +917,43 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
 
       const setBusy = (busy: boolean) => {
         installButton.disabled = busy
+        enableButton.disabled = busy
         removeButton.disabled = busy
       }
 
       const refreshStatus = async () => {
         try {
-          const installed = await isCanvasSkillInstalled()
+          const [installed, enabled] = await Promise.all([isCanvasSkillInstalled(), isCanvasSkillEnabled()])
+          const state = !installed ? "missing" : (enabled ? "enabled" : "disabled")
           setBadge(
-            installed
+            state === "enabled"
               ? (t("settingsAiCanvasSkillInstalled" as any) || "已安装")
-              : (t("settingsAiCanvasSkillNotInstalled" as any) || "未安装"),
-            installed ? "success" : "",
+              : state === "disabled"
+                ? (t("settingsAiCanvasSkillDisabledShort" as any) || "未启用")
+                : (t("settingsAiCanvasSkillNotInstalled" as any) || "未安装"),
+            state === "enabled" ? "success" : (state === "disabled" ? "busy" : ""),
+            state === "disabled"
+              ? (t("settingsAiCanvasSkillDisabledHint" as any) || "技能已写入但未在 设置 → AI → 技能 中启用")
+              : "",
           )
-          installButton.style.display = installed ? "none" : ""
-          removeButton.style.display = installed ? "" : "none"
+          installButton.style.display = state === "missing" ? "" : "none"
+          enableButton.style.display = state === "disabled" ? "" : "none"
+          removeButton.style.display = state === "enabled" ? "" : "none"
         }
         catch {
           setBadge(t("settingsAiMcpToolsReadFailed" as any) || "读取失败", "error")
         }
       }
 
-      const runAction = async (action: "install" | "remove") => {
+      const runAction = async (action: "install" | "enable" | "remove") => {
         setBusy(true)
         setBadge(t("settingsAiMcpToolsBusyShort" as any) || "处理中", "busy")
         try {
-          const result = action === "install" ? await installCanvasSkill() : await removeCanvasSkill()
+          const result = action === "install"
+            ? await installCanvasSkill()
+            : action === "enable"
+              ? await enableCanvasSkill()
+              : await removeCanvasSkill()
           if (!result.ok) {
             setBadge(t("settingsAiMcpToolsFailedShort" as any) || "失败", "error", result.message)
           }
@@ -952,10 +972,13 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       }
 
       installButton.addEventListener("click", () => { void runAction("install") })
+      enableButton.addEventListener("click", () => { void runAction("enable") })
       removeButton.addEventListener("click", () => { void runAction("remove") })
 
+      enableButton.style.display = "none"
       removeButton.style.display = "none"
       row.appendChild(installButton)
+      row.appendChild(enableButton)
       row.appendChild(removeButton)
       void refreshStatus()
 

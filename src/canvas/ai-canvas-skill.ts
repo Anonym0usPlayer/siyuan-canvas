@@ -73,9 +73,16 @@ function unwrap<T>(response: any): { ok: boolean, msg: string, data: T | null } 
   return { ok: true, msg: "", data: ((response as { data?: T }).data ?? null) as T | null }
 }
 
+/**
+ * 判断技能是否已安装。
+ *
+ * 注意：画布技能写在工作空间的技能目录（`data/storage/ai/agent/skills`），
+ * 对应 `/api/ai/agent/lsSkills`；`lsUserSkills` 只列 `~/.agents/skills`，
+ * 用它会永远判定为未安装。
+ */
 export async function isCanvasSkillInstalled(): Promise<boolean> {
   try {
-    const response = await fetchSyncPost("/api/ai/agent/lsUserSkills", {})
+    const response = await fetchSyncPost("/api/ai/agent/lsSkills", {})
     const result = unwrap<Array<{ name?: string }>>(response)
     if (!result.ok || !Array.isArray(result.data)) {
       return false
@@ -84,6 +91,30 @@ export async function isCanvasSkillInstalled(): Promise<boolean> {
   }
   catch {
     return false
+  }
+}
+
+/** 技能是否已在 `ai.agent.skills.userEnabled` 中启用。 */
+export async function isCanvasSkillEnabled(): Promise<boolean> {
+  try {
+    const ai = await readCanvasAiSection()
+    const skills = (ai?.agent as Record<string, any> | undefined)?.skills
+    const enabled = Array.isArray(skills?.userEnabled) ? skills.userEnabled : []
+    return enabled.includes(CANVAS_SKILL_NAME)
+  }
+  catch {
+    return false
+  }
+}
+
+/** 已安装但未启用时，单独把它加进启用列表。 */
+export async function enableCanvasSkill(): Promise<CanvasSkillResult> {
+  try {
+    const result = await setSkillEnabled(true)
+    return result.ok ? { ok: true, message: "已启用 Canvas 画布技能" } : result
+  }
+  catch (error) {
+    return { ok: false, message: String((error as Error)?.message || error) }
   }
 }
 
