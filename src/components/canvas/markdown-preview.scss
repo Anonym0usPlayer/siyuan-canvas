@@ -148,6 +148,22 @@
   gap: 8px;
 }
 
+/* 混排列表（有勾选项也有普通项）里，普通项照常有符号，勾选项的方框挂到符号的位置上，
+   正文仍然落在 22px 文字列，和普通项对齐 */
+.markdown-preview ul:not(.task-list) > li.task-list-item,
+.markdown-preview ol:not(.task-list) > li.task-list-item {
+  display: block;
+  position: relative;
+}
+
+.markdown-preview ul:not(.task-list) > li.task-list-item > input.task-list-item-checkbox,
+.markdown-preview ol:not(.task-list) > li.task-list-item > input.task-list-item-checkbox {
+  position: absolute;
+  left: -22px;
+  top: 0.2857em;
+  margin: 0;
+}
+
 .markdown-preview li.task-list-item input.task-list-item-checkbox {
   width: 1em;
   height: 1em;

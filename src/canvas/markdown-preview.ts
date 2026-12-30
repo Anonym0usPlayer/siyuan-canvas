@@ -427,9 +427,11 @@ markedInstance.use({
     },
 
     list({ items, ordered, start }: { items: Array<{ text: string, task?: boolean, checked?: boolean, tokens?: Tokens.Generic[] }>, ordered: boolean, start?: number | "" }) {
-      const hasTaskList = items.some((item) => item.task || item.text?.includes("task-list-item-checkbox"))
+      // 只有整张列表都是任务项时才摘掉项目符号；混排列表里普通项必须保留符号，
+      // 否则「一项勾选 + 几项普通」会让剩下的项全部变成无符号的缩进文本。
+      const allTasks = items.length > 0 && items.every((item) => item.task || item.text?.includes("task-list-item-checkbox"))
       const tag = ordered ? "ol" : "ul"
-      const listClass = hasTaskList ? ' class="task-list"' : ""
+      const listClass = allTasks ? ' class="task-list"' : ""
       const startAttr = ordered && start && start !== 1 ? ` start="${start}"` : ""
       const body = items.map((item) => (this as any).listitem(item)).join("")
       return `<${tag}${startAttr}${listClass}>${body}</${tag}>\n`
@@ -452,7 +454,7 @@ markedInstance.use({
       }
 
       if (item.task) {
-        const checkboxHtml = `<input type="checkbox" disabled class="task-list-item-checkbox"${item.checked ? " checked" : ""}> `
+        const checkboxHtml = `<input type="checkbox" disabled class="task-list-item-checkbox"${item.checked ? " checked" : ""}>`
         return `<li class="task-list-item">${checkboxHtml}${content}</li>`
       }
       return `<li>${content}</li>`
