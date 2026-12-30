@@ -178,7 +178,7 @@
           '--canvas-grid-dot-size': `${editor.viewport.scale}px`,
           '--canvas-grid-offset-x': `${editor.viewport.x}px`,
           '--canvas-grid-offset-y': `${editor.viewport.y}px`,
-          '--canvas-grid-size': `${20 * editor.viewport.scale}px`,
+          '--canvas-grid-size': `${CANVAS_GRID_UNIT * editor.viewport.scale}px`,
           '--presentation-mask-opacity': (plugin.getCanvasSettings?.()?.presentationMaskOpacity ?? 60) / 100
         }"
         @pointerdown="handleStagePointerDown"
@@ -1722,6 +1722,7 @@ import {
   watch,
 } from "vue"
 import type { CanvasTabBootstrap } from "@/main"
+import { CANVAS_GRID_UNIT } from "@/canvas/grid"
 import { useCanvasEditor } from "@/canvas/use-canvas-editor"
 import {
   CanvasIcon,

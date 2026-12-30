@@ -1964,7 +1964,7 @@ describe("CanvasWorkspace", () => {
     expect(stageBlock).toContain("background-color: var(--canvas-bg);")
     expect(stageBlock).toContain("background-image: radial-gradient(circle, var(--canvas-grid) var(--canvas-grid-dot-size, 1px), transparent var(--canvas-grid-dot-size, 1px));")
     expect(stageBlock).toContain("background-position: var(--canvas-grid-offset-x, 0) var(--canvas-grid-offset-y, 0);")
-    expect(stageBlock).toContain("background-size: var(--canvas-grid-size, 20px) var(--canvas-grid-size, 20px);")
+    expect(stageBlock).toContain("background-size: var(--canvas-grid-size, 22px) var(--canvas-grid-size, 22px);")
     expect(stageBlock).not.toContain("linear-gradient")
   })
 
@@ -1995,7 +1995,7 @@ describe("CanvasWorkspace", () => {
     await nextTick()
 
     const style = wrapper.find(".stage").attributes("style") || ""
-    expect(style).toContain("--canvas-grid-size: 30px")
+    expect(style).toContain("--canvas-grid-size: 33px")
     expect(style).toContain("--canvas-grid-dot-size: 1.5px")
     expect(style).toContain("--canvas-grid-offset-x: 120px")
     expect(style).toContain("--canvas-grid-offset-y: -45px")
@@ -2876,7 +2876,7 @@ describe("CanvasWorkspace", () => {
     expect(stylesheet).toContain("--canvas-node-midpoint-shield: 28px;")
     expect(stylesheet).toContain("--canvas-node-resize-corner-inset: clamp(4px, 10%, 14px);")
     expect(stylesheet).toContain("calc(50% - var(--canvas-node-midpoint-shield) / 2 - var(--canvas-node-resize-corner-inset))")
-    expect(stylesheet).toContain(".canvas-node__body {\n  flex: 1;\n  padding: 14px;")
+    expect(stylesheet).toContain(".canvas-node__body {\n  flex: 1;\n  /* 上下 10px 内边距 + 上下 1px 边框 = 22px，正好等于一个网格单位 */\n  padding: 10px 14px;")
     expect(stylesheet).toContain(".inspector [data-tooltip]::after {\n  top: calc(100% + 8px);")
     expect(stylesheet).toContain(".canvas-command-trigger[data-tooltip]::after {")
     expect(stylesheet).not.toContain(".canvas-toolbar")

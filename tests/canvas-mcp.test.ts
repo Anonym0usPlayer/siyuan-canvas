@@ -91,7 +91,9 @@ describe("canvas mcp 大纲生成与排布", () => {
     expect(short.width).toBeLessThan(200)
     expect(short.height).toBeLessThanOrEqual(80)
     expect(long).toBeTruthy()
-    expect(cards.every((node: any) => node.width >= 140 && node.width <= 320)).toBe(true)
+    expect(cards.every((node: any) => node.width >= 132 && node.width <= 330)).toBe(true)
+    // 高度必须是网格单位（22px）的整数倍，才能和背景圆点对齐
+    expect(cards.every((node: any) => node.height % 22 === 0)).toBe(true)
   })
 
   it("声明统一尺寸时所有卡片同宽同高", () => {
@@ -107,18 +109,20 @@ describe("canvas mcp 大纲生成与排布", () => {
     const cards = canvas.nodes.filter((node: any) => node.type === "text")
     const sizes = new Set(cards.map((node: any) => `${node.width}x${node.height}`))
     expect(sizes.size).toBe(1)
-    expect(cards[0].width).toBe(260)
+    expect(cards[0].width).toBe(264)
   })
 
   it("尺寸估算随文本长度变化", () => {
     const shortWidth = estimateNodeWidth("短")
     const longWidth = estimateNodeWidth("这是一段明显更长的说明文字，用来验证卡片会变宽")
-    expect(shortWidth).toBe(140)
+    expect(shortWidth).toBe(132)
     expect(longWidth).toBeGreaterThan(shortWidth)
-    expect(estimateNodeHeight("一行", 200)).toBe(57)
-    expect(estimateNodeHeight("很长的文本".repeat(20), 160)).toBeGreaterThan(57)
-    // 多行高度要把 22.4px 行高与 6px 余量算进去，避免最后一行被裁掉
-    expect(estimateNodeHeight("这是一段会在 160 宽卡片里折成多行的说明文字", 160)).toBeGreaterThan(100)
+    // 一行 = 上下留白 22 + 行高 22 = 44（两个网格单位）
+    expect(estimateNodeHeight("一行", 200)).toBe(44)
+    expect(estimateNodeHeight("很长的文本".repeat(20), 160)).toBeGreaterThan(44)
+    expect(estimateNodeHeight("这是一段会在 160 宽卡片里折成多行的说明文字", 160)).toBe(88)
+    // 高度按行数整格增长：两行 66、三行 88
+    expect(estimateNodeHeight("一二三四五六七八九十", 132)).toBe(66)
   })
 
   it("排布后分组包住成员且卡片互不重叠", () => {

@@ -41,28 +41,28 @@ describe("canvas node interaction helpers", () => {
     }
 
     expect(resizeCanvasNodeFromSide(node, "left", 40, 0)).toMatchObject({
-      x: 140,
+      x: 134,
       y: 200,
-      width: 280,
+      width: 286,
       height: 180,
     })
     expect(resizeCanvasNodeFromSide(node, "right", 40, 0)).toMatchObject({
       x: 100,
       y: 200,
-      width: 360,
+      width: 352,
       height: 180,
     })
     expect(resizeCanvasNodeFromSide(node, "top", 0, 30)).toMatchObject({
       x: 100,
-      y: 230,
+      y: 226,
       width: 320,
-      height: 150,
+      height: 154,
     })
     expect(resizeCanvasNodeFromSide(node, "bottom", 0, 30)).toMatchObject({
       x: 100,
       y: 200,
       width: 320,
-      height: 210,
+      height: 220,
     })
   })
 
@@ -80,8 +80,8 @@ describe("canvas node interaction helpers", () => {
     expect(resizeCanvasNodeFromCorner(node, 40, 30)).toMatchObject({
       x: 100,
       y: 200,
-      width: 360,
-      height: 210,
+      width: 352,
+      height: 220,
     })
   })
 
@@ -123,7 +123,7 @@ describe("canvas node interaction helpers", () => {
     })).toBeNull()
   })
 
-  it("allows text nodes to shrink down to 50x50 while preserving group min height", () => {
+  it("allows text nodes to shrink down to 66x44 while preserving group min height", () => {
     const textNode = {
       id: "n-small",
       type: "text" as const,
@@ -144,20 +144,20 @@ describe("canvas node interaction helpers", () => {
     }
 
     expect(resizeCanvasNodeFromSide(textNode, "right", -200, 0)).toMatchObject({
-      width: 50,
+      width: 66,
       height: 120,
     })
     expect(resizeCanvasNodeFromSide(textNode, "bottom", 0, -200)).toMatchObject({
       width: 120,
-      height: 50,
+      height: 44,
     })
     expect(resizeCanvasNodeFromCorner(textNode, -200, -200)).toMatchObject({
-      width: 50,
-      height: 50,
+      width: 66,
+      height: 44,
     })
     expect(resizeCanvasNodeFromCorner(groupNode, -200, -200)).toMatchObject({
-      width: 50,
-      height: 120,
+      width: 66,
+      height: 110,
     })
   })
 })

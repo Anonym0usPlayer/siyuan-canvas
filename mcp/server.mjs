@@ -18,23 +18,23 @@ export const SERVER_VERSION = "1.0.0"
 export const PROTOCOL_VERSION = "2025-06-18"
 
 export const CANVAS_FILE_VERSION = "1.0-1.0"
-export const CARD_WIDTH = 260
-export const CARD_HEIGHT = 160
-export const COLUMN_GAP = 120
-export const ROW_GAP = 24
-export const GROUP_PADDING = 16
-export const GROUP_HEADER_GAP = 16
-export const NODE_MIN_WIDTH = 140
-export const NODE_MAX_WIDTH = 320
+export const CARD_WIDTH = 264
+export const CARD_HEIGHT = 176
+export const COLUMN_GAP = 154
+export const ROW_GAP = 44
+export const GROUP_PADDING = 22
+export const GROUP_HEADER_GAP = 22
+export const NODE_MIN_WIDTH = 132
+export const NODE_MAX_WIDTH = 330
 // 文字特别多时先放宽卡片，避免高度触顶后出现滚动条
-export const NODE_WIDE_MAX_WIDTH = 480
-export const NODE_MIN_HEIGHT = 52
-export const NODE_MAX_HEIGHT = 640
-// 编辑器实测：.canvas-node__body 内边距 14px、14px 字号 line-height 1.6 = 22.4px
-export const LINE_HEIGHT = 23
-export const HEIGHT_SLACK = 6
-export const NODE_PADDING_X = 32
-export const NODE_PADDING_Y = 28
+export const NODE_WIDE_MAX_WIDTH = 484
+export const NODE_MIN_HEIGHT = 44
+export const NODE_MAX_HEIGHT = 660
+// 与 src/canvas/grid.ts 保持一致：行高 = 网格单位 22px，上下留白（内边距+边框）也占 1 个单位
+export const LINE_HEIGHT = 22
+export const HEIGHT_SLACK = 0
+export const NODE_PADDING_X = 28
+export const NODE_PADDING_Y = 22
 export const SIDES = ["top", "right", "bottom", "left"]
 export const COLOR_KEYS = ["1", "2", "3", "4", "5", "6"]
 
@@ -157,7 +157,8 @@ export function measureTextWidth(text) {
 
 /** 按内容推导卡片宽度：短文本得到窄卡片，长文本最多 320 */
 export function estimateNodeWidth(text) {
-  const width = Math.ceil((measureTextWidth(text) + NODE_PADDING_X) / 8) * 8
+  const unit = LINE_HEIGHT
+  const width = Math.ceil((measureTextWidth(text) + NODE_PADDING_X) / unit) * unit
   return Math.min(NODE_MAX_WIDTH, Math.max(NODE_MIN_WIDTH, width))
 }
 

@@ -2,6 +2,7 @@ import type {
   CanvasNode,
   CanvasSide,
 } from "@/canvas/types"
+import { CANVAS_GRID_UNIT, snapCanvasGridSize } from "@/canvas/grid"
 
 export interface CanvasAnchorTarget {
   nodeId: string
@@ -11,9 +12,10 @@ export interface CanvasAnchorTarget {
 }
 
 export const CONNECTION_SNAP_DISTANCE = 24
-const MIN_NODE_WIDTH = 50
-const MIN_NODE_HEIGHT = 50
-const MIN_GROUP_HEIGHT = 120
+/** 最小尺寸都取网格整数倍，缩放后卡片才不会落在半格上 */
+const MIN_NODE_WIDTH = CANVAS_GRID_UNIT * 3
+const MIN_NODE_HEIGHT = CANVAS_GRID_UNIT * 2
+const MIN_GROUP_HEIGHT = CANVAS_GRID_UNIT * 5
 
 export function getCanvasNodeAnchor(node: CanvasNode, side: CanvasSide): { x: number, y: number } {
   switch (side) {
@@ -55,7 +57,7 @@ export function resizeCanvasNodeFromSide(
 
   switch (side) {
     case "left": {
-      const width = Math.max(MIN_NODE_WIDTH, Math.round(node.width - deltaX))
+      const width = snapCanvasGridSize(node.width - deltaX, MIN_NODE_WIDTH)
       return {
         height: node.height,
         width,
@@ -66,12 +68,12 @@ export function resizeCanvasNodeFromSide(
     case "right":
       return {
         height: node.height,
-        width: Math.max(MIN_NODE_WIDTH, Math.round(node.width + deltaX)),
+        width: snapCanvasGridSize(node.width + deltaX, MIN_NODE_WIDTH),
         x: node.x,
         y: node.y,
       }
     case "top": {
-      const height = Math.max(minHeight, Math.round(node.height - deltaY))
+      const height = snapCanvasGridSize(node.height - deltaY, minHeight)
       return {
         height,
         width: node.width,
@@ -81,7 +83,7 @@ export function resizeCanvasNodeFromSide(
     }
     case "bottom":
       return {
-        height: Math.max(minHeight, Math.round(node.height + deltaY)),
+        height: snapCanvasGridSize(node.height + deltaY, minHeight),
         width: node.width,
         x: node.x,
         y: node.y,
@@ -104,8 +106,8 @@ export function resizeCanvasNodeFromCorner(
   const minHeight = node.type === "group" ? MIN_GROUP_HEIGHT : MIN_NODE_HEIGHT
 
   return {
-    height: Math.max(minHeight, Math.round(node.height + deltaY)),
-    width: Math.max(MIN_NODE_WIDTH, Math.round(node.width + deltaX)),
+    height: snapCanvasGridSize(node.height + deltaY, minHeight),
+    width: snapCanvasGridSize(node.width + deltaX, MIN_NODE_WIDTH),
     x: node.x,
     y: node.y,
   }

@@ -24,6 +24,7 @@ import {
 import type { CanvasAlignmentGuide } from "@/canvas/alignment-guides"
 import { resolveCanvasAlignmentGuides } from "@/canvas/alignment-guides"
 import { cloneCanvasDocument } from "@/canvas/canvas-history"
+import { snapCanvasGrid } from "@/canvas/grid"
 import {
   createCanvasEdge,
   createCanvasNode,
@@ -515,6 +516,23 @@ export function createCanvasEditorGestureHandlers(options: CanvasEditorGestureOp
     return { deltaX: 0, deltaY }
   }
 
+  /**
+   * 把位移吸附到背景圆点上：以被拖动节点的初始位置为基准取整，
+   * 多选时其余节点共用同一位移，相对布局保持不变。
+   */
+  function snapDragDelta(
+    delta: { deltaX: number, deltaY: number },
+    initial: { x: number, y: number } | undefined,
+  ) {
+    if (!initial) {
+      return delta
+    }
+    return {
+      deltaX: snapCanvasGrid(initial.x + delta.deltaX) - initial.x,
+      deltaY: snapCanvasGrid(initial.y + delta.deltaY) - initial.y,
+    }
+  }
+
   function resolveAlignmentDragDelta(options: {
     deltaX: number
     deltaY: number
@@ -770,15 +788,18 @@ export function createCanvasEditorGestureHandlers(options: CanvasEditorGestureOp
         return
       }
       const rawDelta = resolveDragDelta(dx, dy, { lockAxis: moveEvent.shiftKey })
-      const {
-        deltaX,
-        deltaY,
-      } = resolveAlignmentDragDelta({
+      const guided = resolveAlignmentDragDelta({
         deltaX: rawDelta.deltaX,
         deltaY: rawDelta.deltaY,
         movingNodeIds: selectedNodeIds,
         nodes: initialNodes,
       })
+      // 对齐其它卡片优先；没有对齐目标时再吸附到背景圆点
+      const guideAdjusted = guided.deltaX !== rawDelta.deltaX || guided.deltaY !== rawDelta.deltaY
+      const {
+        deltaX,
+        deltaY,
+      } = guideAdjusted ? guided : { ...guided, ...snapDragDelta(rawDelta, initialPositions.get(node.id)) }
       if (!hasCommittedDrag && deltaX === 0 && deltaY === 0) {
         return
       }
@@ -847,10 +868,7 @@ export function createCanvasEditorGestureHandlers(options: CanvasEditorGestureOp
         return
       }
       const rawDelta = resolveDragDelta(dx, dy, { lockAxis: moveEvent.shiftKey })
-      const {
-        deltaX,
-        deltaY,
-      } = resolveAlignmentDragDelta({
+      const guided = resolveAlignmentDragDelta({
         deltaX: rawDelta.deltaX,
         deltaY: rawDelta.deltaY,
         movingNodeIds: copiedNodeIds,
@@ -859,6 +877,12 @@ export function createCanvasEditorGestureHandlers(options: CanvasEditorGestureOp
           ...copiedNodes,
         ],
       })
+      const guideAdjusted = guided.deltaX !== rawDelta.deltaX || guided.deltaY !== rawDelta.deltaY
+      const sourceStart = { x: node.x, y: node.y }
+      const {
+        deltaX,
+        deltaY,
+      } = guideAdjusted ? guided : { ...guided, ...snapDragDelta(rawDelta, sourceStart) }
       if (deltaX === 0 && deltaY === 0) {
         return
       }

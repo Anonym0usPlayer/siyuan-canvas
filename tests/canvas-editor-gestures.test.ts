@@ -458,7 +458,7 @@ describe('canvas editor gesture handlers', () => {
     expect(commitDocument).toHaveBeenCalled()
     expect(state.document.nodes).toHaveLength(2)
     expect(state.document.nodes[0]).toMatchObject({ id: 'node-1', x: 50, y: 60 })
-    expect(state.document.nodes[1]).toMatchObject({ x: 90, y: 90 })
+    expect(state.document.nodes[1]).toMatchObject({ x: 88, y: 88 })
     expect(state.document.nodes[1]?.id).not.toBe('node-1')
     expect(state.selectedNodeIds).toEqual([state.document.nodes[1]?.id])
   })
@@ -512,8 +512,8 @@ describe('canvas editor gesture handlers', () => {
     expect(state.document.nodes).toHaveLength(4)
     expect(state.document.nodes[0]).toMatchObject({ id: 'node-1', x: 50, y: 60 })
     expect(state.document.nodes[1]).toMatchObject({ id: 'node-2', x: 220, y: 90 })
-    expect(state.document.nodes[2]).toMatchObject({ x: 90, y: 90 })
-    expect(state.document.nodes[3]).toMatchObject({ x: 260, y: 120 })
+    expect(state.document.nodes[2]).toMatchObject({ x: 88, y: 88 })
+    expect(state.document.nodes[3]).toMatchObject({ x: 258, y: 118 })
     expect(state.selectedNodeIds).toEqual([
       state.document.nodes[2]?.id,
       state.document.nodes[3]?.id,
@@ -543,7 +543,7 @@ describe('canvas editor gesture handlers', () => {
     }))
 
     expect(state.document.nodes).toHaveLength(2)
-    expect(state.document.nodes[1]).toMatchObject({ x: 130, y: 60 })
+    expect(state.document.nodes[1]).toMatchObject({ x: 132, y: 66 })
   })
 
   it('copies the dragged card vertically when holding ctrl and shift with taller y movement', () => {
@@ -569,7 +569,7 @@ describe('canvas editor gesture handlers', () => {
     }))
 
     expect(state.document.nodes).toHaveLength(2)
-    expect(state.document.nodes[1]).toMatchObject({ x: 50, y: 130 })
+    expect(state.document.nodes[1]).toMatchObject({ x: 44, y: 132 })
   })
 
   it('snaps a dragged card to nearby vertical alignment guides', () => {
@@ -625,7 +625,8 @@ describe('canvas editor gesture handlers', () => {
       clientY: 100,
     }))
 
-    expect(state.document.nodes[0]).toMatchObject({ x: 103, y: 220 })
+    // 关闭对齐参考线只关掉卡片间对齐，背景圆点吸附依然生效：106 - 3 = 103 → 110
+    expect(state.document.nodes[0]).toMatchObject({ x: 110, y: 220 })
     expect(alignmentGuides.visible).toBe(false)
     expect(alignmentGuides.guides).toEqual([])
   })
@@ -704,7 +705,8 @@ describe('canvas editor gesture handlers', () => {
       clientY: 100,
     }))
 
-    expect(state.document.nodes[0]).toMatchObject({ x: 103, y: 220 })
+    // 关闭对齐参考线只关掉卡片间对齐，背景圆点吸附依然生效：106 - 3 = 103 → 110
+    expect(state.document.nodes[0]).toMatchObject({ x: 110, y: 220 })
     expect(alignmentGuides.visible).toBe(false)
 
     showDragAlignmentGuides.value = true

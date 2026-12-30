@@ -1,6 +1,7 @@
 import type { CanvasAiConfigInput } from "@/canvas/ai-protocol"
 import type { CanvasSide } from "@/canvas/types"
 import { requestCanvasAiCompletion } from "@/canvas/ai-protocol"
+import { CANVAS_GRID_UNIT } from "@/canvas/grid"
 
 /**
  * AI 构建画布：根据用户一句话主题，生成整张画布的卡片与连线。
@@ -9,19 +10,19 @@ import { requestCanvasAiCompletion } from "@/canvas/ai-protocol"
  * 结构化的主题树（根节点 -> 分支 -> 细节），再按层级排布成画布。
  */
 
-export const AI_BUILD_DEFAULT_NODE_WIDTH = 260
-export const AI_BUILD_DEFAULT_NODE_HEIGHT = 160
-export const AI_BUILD_COLUMN_GAP = 160
-export const AI_BUILD_ROW_GAP = 48
+export const AI_BUILD_DEFAULT_NODE_WIDTH = 264
+export const AI_BUILD_DEFAULT_NODE_HEIGHT = 176
+export const AI_BUILD_COLUMN_GAP = 154
+export const AI_BUILD_ROW_GAP = 44
 export const AI_BUILD_MAX_NODES = 24
 export const AI_BUILD_MIN_NODES = 3
 /** 自动估算高度时的上下限，避免长说明撑破版面或空卡片过矮。 */
-export const AI_BUILD_NODE_MIN_HEIGHT = 120
+export const AI_BUILD_NODE_MIN_HEIGHT = 132
 export const AI_BUILD_NODE_MAX_HEIGHT = 340
 /** 分组矩形相对成员包围盒的外扩距离。 */
-export const AI_BUILD_GROUP_PADDING = 36
-export const AI_BUILD_GROUP_MIN_WIDTH = 280
-export const AI_BUILD_GROUP_MIN_HEIGHT = 200
+export const AI_BUILD_GROUP_PADDING = 44
+export const AI_BUILD_GROUP_MIN_WIDTH = 286
+export const AI_BUILD_GROUP_MIN_HEIGHT = 198
 /** 允许的层级深度与同父分支数，超出只告警、不阻断。 */
 export const AI_BUILD_MAX_DEPTH = 3
 export const AI_BUILD_MAX_SIBLINGS = 5
@@ -439,7 +440,8 @@ export function estimateAiBuildNodeHeight(
 ): number {
   const charsPerLine = Math.max(8, Math.floor((width - 40) / 15))
   const lines = Math.max(1, Math.ceil(node.detail.trim().length / charsPerLine))
-  const height = AI_BUILD_DEFAULT_NODE_HEIGHT + Math.max(0, lines - 2) * 22
+  // 行高 22px 即网格单位，保证 AI 生成的卡片高度也是整格
+  const height = AI_BUILD_DEFAULT_NODE_HEIGHT + Math.max(0, lines - 2) * CANVAS_GRID_UNIT
   return Math.min(AI_BUILD_NODE_MAX_HEIGHT, Math.max(AI_BUILD_NODE_MIN_HEIGHT, height))
 }
 
@@ -604,7 +606,8 @@ function layoutAiBuildRadial(
       continue
     }
     const ring = byDepth.get(depth) || []
-    const radius = depth * (nodeWidth + columnGap) * 0.75
+    // 取整避免浮点误差让同环卡片到中心的距离在四舍五入后分成两个值
+    const radius = Math.round(depth * (nodeWidth + columnGap) * 0.75)
     ring.forEach((node, index) => {
       const angle = -Math.PI / 2 + (index * 2 * Math.PI) / Math.max(1, ring.length)
       const height = heightOf(node)

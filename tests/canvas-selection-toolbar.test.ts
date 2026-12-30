@@ -634,8 +634,9 @@ describe("useCanvasEditor selection toolbar integration", () => {
     await nextTick()
 
     expect(editor.state.document.nodes[0]).toMatchObject({
-      x: 140,
-      width: 160,
+      // 左边缘拖动 -40px 后宽度吸附到 7 个网格单位（154），左边界随之落到 146
+      x: 146,
+      width: 154,
       y: 100,
       height: 120,
     })
