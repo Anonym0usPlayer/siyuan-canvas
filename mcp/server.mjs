@@ -20,14 +20,17 @@ export const PROTOCOL_VERSION = "2025-06-18"
 export const CANVAS_FILE_VERSION = "1.0-1.0"
 export const CARD_WIDTH = 260
 export const CARD_HEIGHT = 160
-export const COLUMN_GAP = 160
-export const ROW_GAP = 48
-export const GROUP_PADDING = 24
+export const COLUMN_GAP = 120
+export const ROW_GAP = 24
+export const GROUP_PADDING = 16
 export const GROUP_HEADER_GAP = 16
-export const GROUP_MIN_WIDTH = 280
-export const GROUP_MIN_HEIGHT = 200
-export const NODE_MIN_HEIGHT = 120
-export const NODE_MAX_HEIGHT = 340
+export const NODE_MIN_WIDTH = 140
+export const NODE_MAX_WIDTH = 320
+export const NODE_MIN_HEIGHT = 52
+export const NODE_MAX_HEIGHT = 360
+export const LINE_HEIGHT = 22
+export const NODE_PADDING_X = 32
+export const NODE_PADDING_Y = 32
 export const SIDES = ["top", "right", "bottom", "left"]
 export const COLOR_KEYS = ["1", "2", "3", "4", "5", "6"]
 
@@ -104,10 +107,45 @@ function textOf(node) {
   return typeof node?.text === "string" ? node.text : ""
 }
 
+// 全角/CJK 字符按 14px 估算，半角按 7.2px 估算，用于按内容推导卡片尺寸
+const WIDE_CHAR_RE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u3000-\u303f]/
+
+function charWidth(char) {
+  return WIDE_CHAR_RE.test(char) ? 14 : 7.2
+}
+
+function measureLine(line) {
+  let width = 0
+  for (const char of String(line ?? "")) {
+    width += charWidth(char)
+  }
+  return width
+}
+
+/** 去掉 Markdown 强调标记后再量文本宽度 */
+export function measureTextWidth(text) {
+  const lines = String(text ?? "").replace(/\*\*|__|\*|_|`/g, "").split(/\r?\n/)
+  return Math.max(0, ...lines.map(measureLine))
+}
+
+/** 按内容推导卡片宽度：短文本得到窄卡片，长文本最多 320 */
+export function estimateNodeWidth(text) {
+  const width = Math.ceil((measureTextWidth(text) + NODE_PADDING_X) / 8) * 8
+  return Math.min(NODE_MAX_WIDTH, Math.max(NODE_MIN_WIDTH, width))
+}
+
+function wrappedLineCount(text, width) {
+  const usable = Math.max(40, width - NODE_PADDING_X)
+  return String(text ?? "").split(/\r?\n/).reduce((count, line) => {
+    return count + Math.max(1, Math.ceil(measureLine(line) / usable))
+  }, 0)
+}
+
+/** 按最终宽度折行后的行数计算高度，一行文本约 54px */
 export function estimateNodeHeight(text, width = CARD_WIDTH) {
-  const lines = Math.max(1, String(text || "").split(/\r?\n/).length)
-  const height = CARD_HEIGHT + Math.max(0, lines - 2) * 22
-  return Math.min(NODE_MAX_HEIGHT, Math.max(NODE_MIN_HEIGHT, height))
+  const lines = Math.max(1, wrappedLineCount(text, width))
+  const height = NODE_PADDING_Y + lines * LINE_HEIGHT
+  return Math.min(NODE_MAX_HEIGHT, Math.max(NODE_MIN_HEIGHT, Math.round(height)))
 }
 
 export function emptyCanvas() {
@@ -271,7 +309,8 @@ function bulletText(value) {
 
 /**
  * 把结构化大纲转换成画布：
- * 每个 section 生成一个分组框 + 标题卡片 + 要点卡片，分组之间按列平移。
+ * 每个 section 生成标题卡片 + 要点卡片，卡片尺寸默认按内容自适应；
+ * 传入 cardWidth/cardHeight/uniform 时统一为固定尺寸。要点不少于 3 条才生成分组框。
  */
 export function buildCanvasFromOutline(outline = {}) {
   const sections = Array.isArray(outline.sections) ? outline.sections : []
@@ -279,9 +318,11 @@ export function buildCanvasFromOutline(outline = {}) {
   const direction = outline.direction === "rows" ? "rows" : "columns"
   const originX = asFiniteNumber(outline.originX, 40)
   const originY = asFiniteNumber(outline.originY, 40)
-  const nodeWidth = Math.max(160, asFiniteNumber(outline.nodeWidth, CARD_WIDTH))
-  const columnGap = Math.max(40, asFiniteNumber(outline.columnGap, COLUMN_GAP))
-  const rowGap = Math.max(12, asFiniteNumber(outline.rowGap, ROW_GAP))
+  const rowGap = Math.max(8, asFiniteNumber(outline.rowGap, ROW_GAP))
+  const requestedWidth = asFiniteNumber(outline.cardWidth ?? outline.nodeWidth, 0)
+  const requestedHeight = asFiniteNumber(outline.cardHeight, 0)
+  const uniformMode = outline.uniform === true || requestedWidth > 0 || requestedHeight > 0
+  const requestedGap = asFiniteNumber(outline.columnGap, 0)
 
   const nodes = []
   const edges = []
@@ -310,40 +351,65 @@ export function buildCanvasFromOutline(outline = {}) {
       }))
     : [{ section: {}, title: outline.title || "画布", bullets: flatCards.map(bulletText).filter(Boolean), color: COLOR_KEYS[0] }]
 
+  const uniformWidth = Math.min(NODE_MAX_WIDTH, Math.max(NODE_MIN_WIDTH, Math.round(requestedWidth || CARD_WIDTH)))
+  const uniformHeight = uniformMode
+    ? Math.min(NODE_MAX_HEIGHT, Math.max(NODE_MIN_HEIGHT, Math.round(
+        requestedHeight > 0
+          ? requestedHeight
+          : Math.max(...columns.flatMap(column => [sectionTitleText(column.title), ...column.bullets])
+              .map(text => estimateNodeHeight(text, uniformWidth))),
+      )))
+    : 0
+  const sizeOf = (text) => {
+    if (uniformMode) {
+      return { width: uniformWidth, height: uniformHeight }
+    }
+    const width = estimateNodeWidth(text)
+    return { width, height: estimateNodeHeight(text, width) }
+  }
+
   const sectionHeaders = new Map()
   let cursorX = originX
   for (const [index, column] of columns.entries()) {
     sectionSeq += 1
     const color = column.color
     const headerText = sectionTitleText(column.title ?? outline.sections?.[index]?.title)
-    const header = pushNode("text", cursorX, originY, nodeWidth, CARD_HEIGHT, headerText, color)
+    const headerSize = sizeOf(headerText)
+    const header = pushNode("text", cursorX, originY, headerSize.width, headerSize.height, headerText, color)
     sectionHeaders.set(index, header)
-    let cursorY = originY + CARD_HEIGHT + rowGap
+    let cursorY = originY + headerSize.height + rowGap
+    let columnWidth = headerSize.width
     const bulletNodes = []
     for (const bullet of column.bullets) {
-      const height = estimateNodeHeight(bullet, nodeWidth)
-      const card = pushNode("text", cursorX, cursorY, nodeWidth, height, bullet, "")
+      const size = sizeOf(bullet)
+      const card = pushNode("text", cursorX, cursorY, size.width, size.height, bullet, "")
       bulletNodes.push(card)
       pushEdge(header.id, "bottom", card.id, "top", "")
-      cursorY += height + rowGap
+      cursorY += size.height + rowGap
+      columnWidth = Math.max(columnWidth, size.width)
     }
-    const bottom = cursorY - rowGap
-    const groupHeight = Math.max(GROUP_MIN_HEIGHT, bottom - originY + GROUP_PADDING * 2)
-    const groupWidth = Math.max(GROUP_MIN_WIDTH, nodeWidth + GROUP_PADDING * 2)
-    const group = pushNode(
-      "group",
-      cursorX - GROUP_PADDING,
-      originY - GROUP_PADDING,
-      groupWidth,
-      groupHeight,
-      String(column.title ?? `分组 ${sectionSeq}`),
-      color,
-    )
-    // 分组框放在成员之前，编辑器渲染时分组在底层
-    nodes.pop()
-    nodes.unshift(group)
+    const contentHeight = cursorY - rowGap - originY
+    // 要点太少的列不画分组框，避免大框里只有一两张小卡
+    const withGroup = column.bullets.length >= 3
+    if (withGroup) {
+      const group = pushNode(
+        "group",
+        cursorX - GROUP_PADDING,
+        originY - GROUP_PADDING,
+        columnWidth + GROUP_PADDING * 2,
+        contentHeight + GROUP_PADDING * 2,
+        String(column.title ?? `分组 ${sectionSeq}`),
+        color,
+      )
+      // 分组框放在成员之前，编辑器渲染时分组在底层
+      nodes.pop()
+      nodes.unshift(group)
+    }
 
-    const advance = direction === "rows" ? groupHeight + columnGap : groupWidth + columnGap
+    const unitWidth = withGroup ? columnWidth + GROUP_PADDING * 2 : columnWidth
+    const unitHeight = withGroup ? contentHeight + GROUP_PADDING * 2 : contentHeight
+    const gap = requestedGap > 0 ? Math.max(40, requestedGap) : Math.max(64, Math.round(columnWidth / 2))
+    const advance = direction === "rows" ? unitHeight + gap : unitWidth + gap
     cursorX += advance
   }
 
@@ -386,7 +452,7 @@ export function layoutCanvas(canvas, options = {}) {
   const originX = asFiniteNumber(options.originX, 40)
   const originY = asFiniteNumber(options.originY, 40)
   const columnGap = Math.max(40, asFiniteNumber(options.columnGap, COLUMN_GAP))
-  const rowGap = Math.max(12, asFiniteNumber(options.rowGap, ROW_GAP))
+  const rowGap = Math.max(8, asFiniteNumber(options.rowGap, ROW_GAP))
   const maxColumnHeight = Math.max(400, asFiniteNumber(options.maxColumnHeight, 1600))
   const direction = options.direction === "rows" ? "rows" : "columns"
   const pad = GROUP_PADDING
@@ -453,8 +519,8 @@ export function layoutCanvas(canvas, options = {}) {
     const minY = Math.min(...unit.members.map(node => node.y))
     const maxX = Math.max(...unit.members.map(node => node.x + node.width))
     const maxY = Math.max(...unit.members.map(node => node.y + node.height))
-    const width = Math.max(GROUP_MIN_WIDTH, maxX - minX + pad * 2)
-    const height = Math.max(GROUP_MIN_HEIGHT, maxY - minY + pad * 2)
+    const width = maxX - minX + pad * 2
+    const height = maxY - minY + pad * 2
     if (cursorY > originY && cursorY + height - originY > maxColumnHeight) {
       cursorX += columnWidth + columnGap
       cursorY = originY
@@ -622,13 +688,17 @@ export const TOOLS = [
   },
   {
     name: "canvas_build",
-    description: "根据主题大纲一次性生成画布：每个 section 生成一个分组框、标题卡片与要点卡片，并按列排布后写入文件。适合把文章/笔记整理成结构图。",
+    description: "根据主题大纲一次性生成画布：每个 section 生成标题卡片与要点卡片（短文本用窄卡片，尺寸按内容自适应；要点不少于 3 条时再包一层分组框），按列排布后写入文件。适合把文章/笔记整理成结构图。",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "目标画布路径" },
         title: { type: "string", description: "画布标题（无 sections 时作为唯一分组标题）" },
         direction: { type: "string", enum: ["columns", "rows"], description: "分组排布方向，默认 columns" },
+        cardWidth: { type: "number", description: "统一卡片宽度（140-320）。传入后所有卡片同宽同高；不传则按内容自适应" },
+        cardHeight: { type: "number", description: "统一卡片高度（52-360），配合 uniform/cardWidth 使用" },
+        uniform: { type: "boolean", description: "true 时所有卡片统一尺寸（默认宽 260、高取内容最大值）" },
+        nodeWidth: { type: "number", description: "旧参数，等同 cardWidth" },
         sections: {
           type: "array",
           description: "主题分组",

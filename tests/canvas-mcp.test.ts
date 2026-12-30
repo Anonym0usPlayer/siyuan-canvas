@@ -3,6 +3,8 @@ import {
   buildCanvasFromOutline,
   createEdge,
   createNode,
+  estimateNodeHeight,
+  estimateNodeWidth,
   layoutCanvas,
   resolveCanvasPath,
   summarizeCanvas,
@@ -62,7 +64,7 @@ describe("canvas mcp 大纲生成与排布", () => {
   const outline = {
     title: "项目规划",
     sections: [
-      { title: "目标", bullets: ["上线时间", "验收标准"] },
+      { title: "目标", bullets: ["上线时间", "验收标准", "负责人"] },
       { title: "风险", bullets: ["人力不足"] },
     ],
     links: [{ from: "目标", to: "风险" }],
@@ -74,26 +76,75 @@ describe("canvas mcp 大纲生成与排布", () => {
     expect(result.errors).toEqual([])
 
     const groups = canvas.nodes.filter((node: any) => node.type === "group")
-    expect(groups).toHaveLength(2)
-    expect(canvas.edges).toHaveLength(4)
+    // 只有要点不少于 3 条的列才生成分组框
+    expect(groups).toHaveLength(1)
+    expect(canvas.edges).toHaveLength(5)
     expect(summarizeCanvas(canvas).nodes).toBe(canvas.nodes.length)
   })
 
-  it("排布后每张卡片仍落在所属分组内", () => {
+  it("卡片尺寸按内容自适应，短文本得到窄卡片", () => {
+    const canvas = buildCanvasFromOutline(outline)
+    const cards = canvas.nodes.filter((node: any) => node.type === "text")
+    const short = cards.find((node: any) => node.text === "上线时间")
+    const long = cards.find((node: any) => node.text === "**项目规划**" || node.text.includes("目标"))
+
+    expect(short.width).toBeLessThan(200)
+    expect(short.height).toBeLessThanOrEqual(80)
+    expect(long).toBeTruthy()
+    expect(cards.every((node: any) => node.width >= 140 && node.width <= 320)).toBe(true)
+  })
+
+  it("声明统一尺寸时所有卡片同宽同高", () => {
+    const canvas = buildCanvasFromOutline({ ...outline, cardWidth: 280, cardHeight: 96 })
+    const sizes = new Set(
+      canvas.nodes.filter((node: any) => node.type === "text").map((node: any) => `${node.width}x${node.height}`),
+    )
+    expect([...sizes]).toEqual(["280x96"])
+  })
+
+  it("声明 uniform 时用默认宽度并取内容最高值", () => {
+    const canvas = buildCanvasFromOutline({ ...outline, uniform: true })
+    const cards = canvas.nodes.filter((node: any) => node.type === "text")
+    const sizes = new Set(cards.map((node: any) => `${node.width}x${node.height}`))
+    expect(sizes.size).toBe(1)
+    expect(cards[0].width).toBe(260)
+  })
+
+  it("尺寸估算随文本长度变化", () => {
+    const shortWidth = estimateNodeWidth("短")
+    const longWidth = estimateNodeWidth("这是一段明显更长的说明文字，用来验证卡片会变宽")
+    expect(shortWidth).toBe(140)
+    expect(longWidth).toBeGreaterThan(shortWidth)
+    expect(estimateNodeHeight("一行", 200)).toBe(54)
+    expect(estimateNodeHeight("很长的文本".repeat(20), 160)).toBeGreaterThan(54)
+  })
+
+  it("排布后分组包住成员且卡片互不重叠", () => {
     const canvas = layoutCanvas(buildCanvasFromOutline(outline))
     const groups = canvas.nodes.filter((node: any) => node.type === "group")
     const cards = canvas.nodes.filter((node: any) => node.type === "text")
     expect(cards.length).toBeGreaterThan(0)
 
-    for (const card of cards) {
-      const centerX = card.x + card.width / 2
-      const centerY = card.y + card.height / 2
-      const owner = groups.find((group: any) =>
-        centerX >= group.x
-        && centerX <= group.x + group.width
-        && centerY >= group.y
-        && centerY <= group.y + group.height)
-      expect(owner).toBeTruthy()
+    for (const group of groups) {
+      const members = cards.filter((card: any) => {
+        const centerX = card.x + card.width / 2
+        const centerY = card.y + card.height / 2
+        return centerX >= group.x && centerX <= group.x + group.width
+          && centerY >= group.y && centerY <= group.y + group.height
+      })
+      expect(members.length).toBeGreaterThanOrEqual(3)
+    }
+
+    for (let i = 0; i < cards.length; i += 1) {
+      for (let j = i + 1; j < cards.length; j += 1) {
+        const a = cards[i]
+        const b = cards[j]
+        const separated = a.x + a.width <= b.x
+          || b.x + b.width <= a.x
+          || a.y + a.height <= b.y
+          || b.y + b.height <= a.y
+        expect(separated).toBe(true)
+      }
     }
   })
 })
