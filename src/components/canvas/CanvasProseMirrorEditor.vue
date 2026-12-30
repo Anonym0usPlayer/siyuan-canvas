@@ -4,6 +4,7 @@ import { baseKeymap, toggleMark } from "prosemirror-commands"
 import { history, redo, undo } from "prosemirror-history"
 import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from "prosemirror-inputrules"
 import { keymap } from "prosemirror-keymap"
+import { liftListItem, splitListItem } from "prosemirror-schema-list"
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -58,6 +59,8 @@ function buildPlugins() {
       ],
     }),
     keymap({
+      Enter: splitListItem(canvasMarkdownSchema.nodes.list_item),
+      "Shift-Tab": liftListItem(canvasMarkdownSchema.nodes.list_item),
       Escape: () => {
         emit("finish")
         return true

@@ -10,12 +10,40 @@ import { defaultMarkdownParser, defaultMarkdownSerializer, MarkdownSerializer } 
  */
 export const canvasMarkdownSchema = defaultMarkdownParser.schema
 
+/**
+ * 判断列表是否该按紧凑格式输出：条目里只有一个段落就算紧凑。
+ *
+ * 编辑器里新敲出来的列表节点 `attrs.tight` 恒为 false（schema 默认值），若照搬会在每个条目
+ * 之间写出空行，既和画布里的视觉间距不一致，也会让每次编辑都改动用户文件的排版。
+ */
+function isTightList(node: ProseMirrorNode): boolean {
+  let tight = node.childCount > 0
+  node.forEach((item) => {
+    if (item.childCount > 1) {
+      tight = false
+    }
+  })
+  return tight
+}
+
+/** 生成一个只改 tight 属性的浅拷贝节点，交给默认序列化器按紧凑/松散输出。 */
+function withTightness(node: ProseMirrorNode): ProseMirrorNode {
+  const tight = isTightList(node)
+  if (node.attrs.tight === tight) {
+    return node
+  }
+  return node.type.create({ ...node.attrs, tight }, node.content, node.marks)
+}
+
 // 默认序列化器把无序列表输出成 `*`，这里统一用 `-`，避免用户原文件在每次编辑后被来回改写
 const canvasMarkdownSerializer = new MarkdownSerializer(
   {
     ...defaultMarkdownSerializer.nodes,
     bullet_list(state, node) {
-      state.renderList(node, "  ", () => "- ")
+      state.renderList(withTightness(node), "  ", () => "- ")
+    },
+    ordered_list(state, node) {
+      defaultMarkdownSerializer.nodes.ordered_list(state, withTightness(node))
     },
   },
   defaultMarkdownSerializer.marks,

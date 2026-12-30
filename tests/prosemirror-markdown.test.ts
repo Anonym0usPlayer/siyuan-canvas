@@ -32,6 +32,20 @@ describe("prosemirror-markdown", () => {
     expect(markdown).toBe("段落一\n\n段落二")
   })
 
+  it("新建的列表按紧凑格式输出，条目之间不插空行", () => {
+    const doc = markdownToDoc("- 项目一\n\n- 项目二")
+    const list = doc.child(0)
+    const loose = list.type.create({ ...list.attrs, tight: false }, list.content)
+
+    expect(docToMarkdown(canvasMarkdownSchema.nodes.doc.create(null, [loose]))).toBe("- 项目一\n- 项目二")
+  })
+
+  it("条目里有多段内容的松散列表保持原有空行", () => {
+    const markdown = docToMarkdown(markdownToDoc("- 项目一\n\n  第二段\n\n- 项目二"))
+
+    expect(markdown).toBe("- 项目一\n\n  第二段\n\n- 项目二")
+  })
+
   it("treats equivalent markdown as unchanged and different text as changed", () => {
     expect(isSameMarkdown("- 项目一", "* 项目一")).toBe(true)
     expect(isSameMarkdown("原文", "改过的内容")).toBe(false)
