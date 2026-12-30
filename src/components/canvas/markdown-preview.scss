@@ -136,18 +136,23 @@
 .markdown-preview ul.task-list,
 .markdown-preview ol.task-list {
   list-style-type: none;
-  padding-left: 4px;
+  padding-left: 0;
 }
 
+/* 复选框与正文首行居中对齐：行高 22px（1.5714em）减去 1em 的方框后上下各留 0.2857em；
+   文本起点 = 方框 1em + 间距 8px = 22px，与普通列表的文字起点一致 */
 .markdown-preview li.task-list-item {
   list-style-type: none;
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 
 .markdown-preview li.task-list-item input.task-list-item-checkbox {
-  margin: 3px 0 0 0;
+  width: 1em;
+  height: 1em;
+  align-self: flex-start;
+  margin: 0.2857em 0 0 0;
   cursor: default;
   flex-shrink: 0;
 }
