@@ -7,11 +7,50 @@ import {
   estimateNodeWidth,
   layoutCanvas,
   resolveCanvasPath,
+  snapCanvasToGrid,
+  snapGrid,
+  snapGridSize,
   summarizeCanvas,
   validateCanvas,
 } from "../mcp/server.mjs"
 
 const dataDir = "/tmp/canvas-data"
+
+describe("canvas mcp 网格对齐", () => {
+  it("坐标吸附到 22px 网格", () => {
+    expect(snapGrid(7)).toBe(0)
+    expect(snapGrid(13)).toBe(22)
+    expect(snapGrid(-13)).toBe(-22)
+    expect(snapGrid(Number.NaN)).toBe(0)
+  })
+
+  it("尺寸向上取整到 22px 网格且不小于一格", () => {
+    expect(snapGridSize(96)).toBe(110)
+    expect(snapGridSize(264)).toBe(264)
+    expect(snapGridSize(4)).toBe(22)
+  })
+
+  it("生成与排布出来的节点坐标都落在网格上", () => {
+    const built = buildCanvasFromOutline({
+      sections: [{ title: "一节", bullets: ["要点一", "要点二", "要点三"] }],
+      originX: 47,
+      originY: 91,
+    })
+    const laid = layoutCanvas(built, { originX: 33, originY: 57 })
+    for (const node of laid.nodes) {
+      expect(node.x % 22).toBe(0)
+      expect(node.y % 22).toBe(0)
+    }
+  })
+
+  it("snapCanvasToGrid 只挪位置、不改尺寸", () => {
+    const canvas = snapCanvasToGrid({
+      nodes: [{ id: "a", type: "text", x: 7, y: 13, width: 280, height: 96 }],
+      edges: [],
+    })
+    expect(canvas.nodes[0]).toMatchObject({ x: 0, y: 22, width: 280, height: 96 })
+  })
+})
 
 describe("canvas mcp 路径解析", () => {
   it("把 / 开头视为 data 相对路径并补上扩展名", () => {

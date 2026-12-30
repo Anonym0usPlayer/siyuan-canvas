@@ -1,7 +1,7 @@
 import type { CanvasAiConfigInput } from "@/canvas/ai-protocol"
 import type { CanvasSide } from "@/canvas/types"
 import { requestCanvasAiCompletion } from "@/canvas/ai-protocol"
-import { CANVAS_GRID_UNIT } from "@/canvas/grid"
+import { CANVAS_GRID_UNIT, snapCanvasGrid } from "@/canvas/grid"
 
 /**
  * AI 构建画布：根据用户一句话主题，生成整张画布的卡片与连线。
@@ -624,6 +624,14 @@ function layoutAiBuildRadial(
   return placements
 }
 
+function snapAiBuildBox<T extends { x: number, y: number, width: number, height: number }>(box: T): T {
+  return {
+    ...box,
+    x: snapCanvasGrid(box.x),
+    y: snapCanvasGrid(box.y),
+  }
+}
+
 /**
  * 把主题树排布成画布坐标。
  * - columns（默认）：按 BFS 深度分列，列内顺序堆叠并整体居中；
@@ -641,11 +649,14 @@ export function layoutAiBuildGraph(
     return { placements: [], groups: [], width: 0, height: 0 }
   }
 
-  const placements = (options.mode ?? "columns") === "radial"
+  const rawPlacements = (options.mode ?? "columns") === "radial"
     ? layoutAiBuildRadial(graph, options, nodeWidth, heightOf)
     : layoutAiBuildColumns(graph, options, nodeWidth, heightOf)
 
-  const groups = computeAiBuildGroupBoxes(graph, placements)
+  // 卡片坐标与尺寸都吸附到 22px 网格，生成出来的画布边框才会压在背景圆点上
+  const placements = rawPlacements.map(item => snapAiBuildBox(item))
+
+  const groups = computeAiBuildGroupBoxes(graph, placements).map(item => snapAiBuildBox(item))
 
   const right = Math.max(
     ...placements.map(item => item.x + item.width),

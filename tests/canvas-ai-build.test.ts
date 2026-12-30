@@ -131,13 +131,13 @@ describe('layoutAiBuildGraph', () => {
   })
 
   it('按深度分列、同列按行堆叠', () => {
-    const layout = layoutAiBuildGraph(graph, { originX: 100, originY: 200 })
+    const layout = layoutAiBuildGraph(graph, { originX: 110, originY: 220 })
     const byId = new Map(layout.placements.map(item => [item.id, item]))
 
-    expect(byId.get('n1')).toMatchObject({ x: 100, width: AI_BUILD_DEFAULT_NODE_WIDTH, height: AI_BUILD_DEFAULT_NODE_HEIGHT })
-    expect(byId.get('n2')!.x).toBe(100 + AI_BUILD_DEFAULT_NODE_WIDTH + AI_BUILD_COLUMN_GAP)
+    expect(byId.get('n1')).toMatchObject({ x: 110, width: AI_BUILD_DEFAULT_NODE_WIDTH, height: AI_BUILD_DEFAULT_NODE_HEIGHT })
+    expect(byId.get('n2')!.x).toBe(110 + AI_BUILD_DEFAULT_NODE_WIDTH + AI_BUILD_COLUMN_GAP)
     expect(byId.get('n3')!.x).toBe(byId.get('n2')!.x)
-    expect(byId.get('n4')!.x).toBe(100 + (AI_BUILD_DEFAULT_NODE_WIDTH + AI_BUILD_COLUMN_GAP) * 2)
+    expect(byId.get('n4')!.x).toBe(110 + (AI_BUILD_DEFAULT_NODE_WIDTH + AI_BUILD_COLUMN_GAP) * 2)
     expect(byId.get('n3')!.y - byId.get('n2')!.y).toBe(AI_BUILD_DEFAULT_NODE_HEIGHT + AI_BUILD_ROW_GAP)
   })
 
@@ -180,10 +180,27 @@ describe('layoutAiBuildGraph', () => {
     })
     const byId = new Map(layout.placements.map(item => [item.id, item]))
 
-    expect(byId.get('n2')).toMatchObject({ x: 420, width: 320, height: 180 })
-    expect(byId.get('n3')!.y - byId.get('n2')!.y).toBe(200)
+    // 坐标会吸附到 22px 网格（420 → 418），尺寸与间距保持调用方给的值
+    expect(byId.get('n2')).toMatchObject({ width: 320, height: 180 })
+    expect(Math.abs(byId.get('n2')!.x - 420)).toBeLessThanOrEqual(11)
+    expect(Math.abs(byId.get('n3')!.y - byId.get('n2')!.y - 200)).toBeLessThanOrEqual(22)
   })
 })
+
+  it('卡片坐标全部落在 22px 网格上', () => {
+    const tree = normalizeAiBuildGraph({
+      nodes: [
+        { id: 'g1', title: '根', parentId: '' },
+        { id: 'g2', title: '子一', parentId: 'g1' },
+        { id: 'g3', title: '子二', parentId: 'g1' },
+      ],
+    })
+    const layout = layoutAiBuildGraph(tree, { originX: 107, originY: 213 })
+    for (const item of [...layout.placements, ...layout.groups]) {
+      expect(item.x % 22).toBe(0)
+      expect(item.y % 22).toBe(0)
+    }
+  })
 
 describe('aiBuildCardText', () => {
   it('拼接三级标题与说明', () => {
@@ -317,7 +334,8 @@ describe('layoutAiBuildGraph 高度与分组', () => {
     })
 
     expect(distances.every(distance => distance > root.width / 2)).toBe(true)
-    expect(new Set(distances.map(distance => Math.round(distance))).size).toBe(1)
+    // 吸附到 22px 网格后半径只允许有不到一格的误差
+    expect(Math.max(...distances) - Math.min(...distances)).toBeLessThanOrEqual(22)
     expect(layout.groups).toEqual([])
   })
 

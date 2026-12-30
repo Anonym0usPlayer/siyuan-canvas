@@ -37,4 +37,19 @@ describe("Canvas 技能文档与 MCP 服务器同步", () => {
     expect(skill).toContain("Markdown")
     expect(skill).toMatch(/表格|脚注|任务列表/)
   })
+
+  it("技能文档说明任务列表可用、表格与脚注会破坏排版", () => {
+    expect(skill).toContain("- [ ]")
+    expect(skill).toContain("- [x]")
+    expect(skill).toMatch(/表格与脚注/)
+  })
+
+  it("技能文档要求卡片坐标与尺寸落在 22px 网格上", () => {
+    expect(skill).toMatch(/22 的倍数/)
+    expect(skill).toContain("`x`/`y`")
+  })
+
+  it("技能文档提示写入后已打开的画布会自动刷新", () => {
+    expect(skill).toContain("自动刷新")
+  })
 })

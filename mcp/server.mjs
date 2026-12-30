@@ -180,6 +180,38 @@ export function emptyCanvas() {
   return { version: CANVAS_FILE_VERSION, nodes: [], edges: [] }
 }
 
+export const GRID_UNIT = LINE_HEIGHT
+
+/** 卡片坐标吸附到 22px 网格：方块边框正好压在背景圆点上。 */
+export function snapGrid(value) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) {
+    return 0
+  }
+  return Math.round(number / GRID_UNIT) * GRID_UNIT
+}
+
+/** 卡片尺寸向上取整到 22px 网格，保证右边框、下边框也落在圆点上。 */
+export function snapGridSize(value) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) {
+    return GRID_UNIT
+  }
+  return Math.max(GRID_UNIT, Math.ceil(number / GRID_UNIT) * GRID_UNIT)
+}
+
+/** 把整张画布的节点坐标与尺寸对齐到 22px 网格。 */
+export function snapCanvasToGrid(canvas) {
+  for (const node of canvas?.nodes || []) {
+    if (!node || typeof node !== "object") {
+      continue
+    }
+    node.x = snapGrid(node.x)
+    node.y = snapGrid(node.y)
+  }
+  return canvas
+}
+
 export function normalizeColor(value) {
   const text = String(value ?? "").trim()
   return COLOR_KEYS.includes(text) ? text : ""
@@ -461,7 +493,7 @@ export function buildCanvasFromOutline(outline = {}) {
     }
   }
 
-  return { version: CANVAS_FILE_VERSION, nodes, edges }
+  return snapCanvasToGrid({ version: CANVAS_FILE_VERSION, nodes, edges })
 }
 
 function findSectionIndex(columns, key) {
@@ -480,7 +512,7 @@ export function layoutCanvas(canvas, options = {}) {
   const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes.map(node => ({ ...node })) : []
   const edges = Array.isArray(canvas?.edges) ? canvas.edges.map(edge => ({ ...edge })) : []
   if (nodes.length === 0) {
-    return { version: canvas?.version || CANVAS_FILE_VERSION, nodes: [], edges }
+    return snapCanvasToGrid({ version: canvas?.version || CANVAS_FILE_VERSION, nodes: [], edges })
   }
   const originX = asFiniteNumber(options.originX, 40)
   const originY = asFiniteNumber(options.originY, 40)
@@ -580,7 +612,7 @@ export function layoutCanvas(canvas, options = {}) {
       columnWidth = width
     }
   }
-  return { version: canvas?.version || CANVAS_FILE_VERSION, nodes, edges }
+  return snapCanvasToGrid({ version: canvas?.version || CANVAS_FILE_VERSION, nodes, edges })
 }
 
 /* ------------------------------------------------------------------ *
