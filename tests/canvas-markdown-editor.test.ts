@@ -76,3 +76,56 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 })
+
+describe("CanvasMarkdownEditor 整卡编辑", () => {
+  it("点“整卡编辑”后变成一份完整 Markdown 源码", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+
+    const source = wrapper.find(".canvas-markdown-editor__source")
+    expect(source.exists()).toBe(true)
+    expect((source.element as HTMLTextAreaElement).value).toBe("甲\n\n乙")
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it("整卡编辑后失焦提交整份内容", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+
+    const source = wrapper.find(".canvas-markdown-editor__source")
+    await source.setValue("甲改\n\n乙改\n\n丙")
+    await source.trigger("blur")
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["甲改\n\n乙改\n\n丙"])
+    expect(wrapper.emitted("finish")).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("块内连续两次 Ctrl+A 升级为整卡全选", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    await textarea.trigger("keydown", { key: "a", ctrlKey: true })
+    await textarea.trigger("keydown", { key: "a", ctrlKey: true })
+
+    expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("整卡编辑下 Escape 回到分块且舍弃改动", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+    const source = wrapper.find(".canvas-markdown-editor__source")
+    await source.setValue("改坏了")
+    await source.trigger("keydown", { key: "Escape" })
+
+    expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+    wrapper.unmount()
+  })
+})

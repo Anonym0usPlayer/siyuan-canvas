@@ -19,10 +19,18 @@ const emit = defineEmits<{
 const localBlocks = ref<string[]>([])
 const editingIndex = ref(-1)
 const draft = ref("")
+// blocks：逐块渲染、点哪块改哪块；source：整卡一份源码，可 Ctrl+A 整体选中
+const mode = ref<"blocks" | "source">("blocks")
+const sourceDraft = ref("")
+const sourceRef = ref<HTMLTextAreaElement>()
 const textareaRef = ref<HTMLTextAreaElement>()
 const rootRef = ref<HTMLElement>()
 // 点到组件内另一块时会先触发 textarea 失焦再触发 click，用它区分"切块"和"离开编辑器"
 let pendingInnerPointer = false
+// 整卡/分块互相切换时是程序性失焦，不应提交并退出编辑
+let switchingMode = false
+// 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
+let lastSelectAllAt = 0
 
 watch(
   () => props.modelValue,
@@ -47,6 +55,10 @@ function setTextareaRef(element: unknown) {
 function autoSizeTextarea(element: HTMLTextAreaElement) {
   element.style.height = "auto"
   element.style.height = `${element.scrollHeight}px`
+}
+
+function autoSizeSource(element: HTMLTextAreaElement) {
+  element.style.height = `${Math.max(element.scrollHeight, 120)}px`
 }
 
 function focusTextarea() {
@@ -110,6 +122,79 @@ function cancelEdit() {
   draft.value = ""
 }
 
+/** 切到整卡源码模式：所有块合并成一份 Markdown，可整体选中、整体替换。 */
+function enterSourceMode(options: { selectAll?: boolean } = {}) {
+  if (mode.value === "source") {
+    if (options.selectAll) {
+      sourceRef.value?.select()
+    }
+    return
+  }
+  commitBlock()
+  sourceDraft.value = joinMarkdownBlocks(localBlocks.value)
+  mode.value = "source"
+  void nextTick(() => {
+    const element = sourceRef.value
+    if (!element) {
+      return
+    }
+    autoSizeSource(element)
+    element.focus()
+    if (options.selectAll) {
+      element.select()
+      return
+    }
+    element.setSelectionRange(element.value.length, element.value.length)
+  })
+}
+
+/** 源码模式回写：按空行重新拆块，交回逐块模式渲染。 */
+function commitSource() {
+  localBlocks.value = splitMarkdownBlocks(sourceDraft.value)
+  emitValue(localBlocks.value)
+}
+
+function exitSourceMode() {
+  commitSource()
+  switchingMode = true
+  mode.value = "blocks"
+  void nextTick(() => {
+    switchingMode = false
+  })
+}
+
+function handleSourceBlur() {
+  if (switchingMode) {
+    switchingMode = false
+    return
+  }
+  if (mode.value !== "source") {
+    return
+  }
+  commitSource()
+  emit("finish")
+}
+
+function handleSourceKeydown(event: KeyboardEvent) {
+  if (event.isComposing) {
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    switchingMode = true
+    sourceDraft.value = joinMarkdownBlocks(localBlocks.value)
+    mode.value = "blocks"
+    void nextTick(() => {
+      switchingMode = false
+    })
+    return
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e") {
+    event.preventDefault()
+    exitSourceMode()
+  }
+}
+
 function insertBlockAfterCurrent() {
   const index = editingIndex.value
   if (index < 0) {
@@ -134,6 +219,25 @@ function insertBlockAfterCurrent() {
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.isComposing) {
+    return
+  }
+
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e") {
+    event.preventDefault()
+    enterSourceMode()
+    return
+  }
+
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+    // 第一次 Ctrl+A 仍是块内全选；短时间内再按一次则升级为整卡全选
+    const now = Date.now()
+    if (now - lastSelectAllAt < 900) {
+      event.preventDefault()
+      lastSelectAllAt = 0
+      enterSourceMode({ selectAll: true })
+      return
+    }
+    lastSelectAllAt = now
     return
   }
 
@@ -194,13 +298,31 @@ function focus() {
 }
 
 function selectAll() {
-  startEdit(0)
-  void nextTick(() => {
-    textareaRef.value?.select()
-  })
+  if (localBlocks.value.length === 0) {
+    startEdit(0)
+    void nextTick(() => {
+      textareaRef.value?.select()
+    })
+    return
+  }
+  enterSourceMode({ selectAll: true })
 }
 
-defineExpose({ focus, selectAll })
+function getMarkdown(): string {
+  return mode.value === "source" ? sourceDraft.value : joinMarkdownBlocks(localBlocks.value)
+}
+
+function finish() {
+  if (mode.value === "source") {
+    commitSource()
+  }
+  else {
+    commitBlock()
+  }
+  emit("finish")
+}
+
+defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourceMode })
 </script>
 
 <template>
@@ -210,7 +332,41 @@ defineExpose({ focus, selectAll })
     data-testid="canvas-markdown-editor"
     @pointerdown="handleRootPointerDown"
   >
-    <template v-if="localBlocks.length === 0">
+    <button
+      v-if="mode === 'blocks' && editingIndex >= 0"
+      class="canvas-markdown-editor__mode"
+      type="button"
+      tabindex="-1"
+      title="整卡编辑（Ctrl/Cmd+E）"
+      @pointerdown.stop
+      @click.stop="enterSourceMode()"
+    >
+      整卡编辑
+    </button>
+    <button
+      v-else-if="mode === 'source'"
+      class="canvas-markdown-editor__mode"
+      type="button"
+      tabindex="-1"
+      title="回到分块编辑（Ctrl/Cmd+E）"
+      @pointerdown.stop
+      @click.stop="exitSourceMode()"
+    >
+      分块编辑
+    </button>
+
+    <textarea
+      v-if="mode === 'source'"
+      ref="sourceRef"
+      v-model="sourceDraft"
+      class="canvas-markdown-editor__source"
+      spellcheck="false"
+      @blur="handleSourceBlur"
+      @input="autoSizeSource(($event.target as HTMLTextAreaElement))"
+      @keydown="handleSourceKeydown"
+    />
+
+    <template v-else-if="localBlocks.length === 0">
       <button
         class="canvas-markdown-editor__empty"
         type="button"
@@ -263,6 +419,7 @@ defineExpose({ focus, selectAll })
 @use "./markdown-preview";
 
 .canvas-markdown-editor {
+  position: relative;
   height: 100%;
   overflow: auto;
   display: flex;
@@ -271,17 +428,26 @@ defineExpose({ focus, selectAll })
   line-height: 1.6;
 }
 
+/* 卡内边距由外层卡片负责，这里不额外留白，保证编辑态与展示态文字对齐 */
 .canvas-markdown-editor__block {
-  border-radius: 4px;
+  border-radius: 3px;
   cursor: text;
-  padding: 1px 2px;
+  padding: 0;
+  margin: 0;
 }
 
+/* 与展示态 .markdown-preview 里 p/p 的 10px 间距保持一致 */
+.canvas-markdown-editor__block + .canvas-markdown-editor__block {
+  margin-top: 10px;
+}
+
+/* 悬停只做很轻的提示，避免整段变色 */
 .canvas-markdown-editor__block:hover {
-  background: var(--b3-theme-surface-lighter);
+  background: color-mix(in srgb, var(--b3-theme-surface-lighter) 45%, transparent);
 }
 
-.canvas-markdown-editor__block--editing:hover {
+.canvas-markdown-editor__block--editing:hover,
+.canvas-markdown-editor__block--editing {
   background: transparent;
 }
 
@@ -294,18 +460,61 @@ defineExpose({ focus, selectAll })
   display: block;
   width: 100%;
   min-height: 1.6em;
+  margin: 0;
   border: 0;
   outline: 0;
-  padding: 1px 2px;
+  padding: 0;
   resize: none;
   overflow: hidden;
-  background: color-mix(in srgb, var(--b3-theme-primary) 8%, transparent);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--b3-theme-primary) 6%, transparent);
+  border-radius: 3px;
   color: var(--canvas-text);
   font: inherit;
   line-height: 1.6;
   white-space: pre-wrap;
   box-sizing: border-box;
+}
+
+.canvas-markdown-editor__source {
+  display: block;
+  width: 100%;
+  min-height: 100%;
+  flex: 1;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--canvas-text);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  box-sizing: border-box;
+}
+
+/* 编辑态右上角的小切换按钮，平时不出现 */
+.canvas-markdown-editor__mode {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: flex-end;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--b3-border-color);
+  border-radius: 4px;
+  background: var(--b3-theme-background);
+  color: var(--b3-theme-on-surface-variant, var(--canvas-text));
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.canvas-markdown-editor__mode:hover {
+  opacity: 1;
+  color: var(--b3-theme-primary);
 }
 
 .canvas-markdown-editor__empty {
