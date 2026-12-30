@@ -25,6 +25,7 @@
 - `document.ts` — node/edge CRUD (314 lines), barrel re-exports layout and group APIs
 - `document-layout.ts` — alignment, arrangement, distribution layout algorithms
 - `document-group.ts` — node grouping and group-member lookup
+- `markdown-indent.ts` — Tab / Shift+Tab line-start indent and outdent for the editing textarea, with caret/selection remapping
 - `markdown-sanitize.ts` — HTML escaping, color validation, kramdown stripping, img/span/font allowlist parsing
 - `markdown-preview.ts` — truncation, heading extraction, Markdown→HTML rendering (260 lines)
 - `mcp-tools-register.ts` — register/unregister the bundled Canvas MCP server in SiYuan's `ai.mcp.servers` via `/api/setting/setAI`

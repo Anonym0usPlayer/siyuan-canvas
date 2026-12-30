@@ -707,6 +707,37 @@ describe("CanvasWorkspace", () => {
     expect(wrapper.find("textarea").exists()).toBe(false)
   })
 
+  it("supports Tab indent and Shift+Tab outdent while editing markdown", async () => {
+    const node = createTextNode({ text: "- 甲\n- 乙" })
+    currentEditor = createEditorMock(node)
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    await wrapper.find(".canvas-node").trigger("dblclick")
+    const textarea = wrapper.find("textarea.canvas-node__editor")
+    const element = textarea.element as HTMLTextAreaElement
+    element.setSelectionRange(0, 0)
+
+    const indentEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+    element.dispatchEvent(indentEvent)
+    await nextTick()
+    expect(indentEvent.defaultPrevented).toBe(true)
+    expect(element.value).toBe("    - 甲\n- 乙")
+    expect(element.selectionStart).toBe(0)
+
+    element.setSelectionRange(0, 0)
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(element.value).toBe("- 甲\n- 乙")
+    wrapper.unmount()
+  })
+
   it("converts a URL-only text card to a link when saving inline edits", async () => {
     const node = createTextNode({
       text: "https://example.com/old",

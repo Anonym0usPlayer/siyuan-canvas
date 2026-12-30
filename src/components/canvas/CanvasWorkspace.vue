@@ -431,6 +431,7 @@
                   v-model="editingMarkdown"
                   class="canvas-node__editor"
                   @blur="commitTextNodeEditing"
+                  @keydown="handleMarkdownEditorKeydown"
                 />
                 <div
                   v-else
@@ -1764,6 +1765,7 @@ import {
   getNextFilePreviewImageSource,
 } from "@/canvas/file-preview-fallbacks"
 import type { CanvasFilePickerOption } from "@/canvas/file-picker-dialog"
+import { applyMarkdownIndent } from "@/canvas/markdown-indent"
 import { getVideoEmbedUrl } from "@/canvas/markdown-preview"
 import { triggerNativeProtyleRender } from "@/canvas/protyle-native-render"
 import { collectUpstreamContext, requestAiSearch } from "@/canvas/ai-search-helper"
@@ -3079,6 +3081,26 @@ function renderCanvasTextNodeContent(node: CanvasNode) {
     ? markCanvasSearchTextRanges(node.text, decorations)
     : node.text
   return renderCanvasMarkdownHtml(markdown)
+}
+
+/** 编辑态 textarea：Tab 增加行首缩进，Shift+Tab 取消缩进。 */
+function handleMarkdownEditorKeydown(event: KeyboardEvent) {
+  if (event.key !== "Tab" || event.isComposing) {
+    return
+  }
+  const target = event.target
+  if (!(target instanceof HTMLTextAreaElement)) {
+    return
+  }
+  event.preventDefault()
+  const result = applyMarkdownIndent(target, event.shiftKey)
+  if (!result) {
+    return
+  }
+  editingMarkdown.value = result.value
+  void nextTick(() => {
+    target.setSelectionRange(result.start, result.end)
+  })
 }
 
 function getLinkNodeUrl(node: CanvasNode): string {
