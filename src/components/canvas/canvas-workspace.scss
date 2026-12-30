@@ -1279,6 +1279,8 @@
   padding: 14px;
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
 }
@@ -1747,6 +1749,8 @@
 
 .markdown-preview {
   white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   color: var(--canvas-text);
 }
 
