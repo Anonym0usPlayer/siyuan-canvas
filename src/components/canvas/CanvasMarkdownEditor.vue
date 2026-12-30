@@ -33,20 +33,6 @@ let sessionSnapshot: string[] | null = null
 let lastFinishAt = 0
 // 从整卡切回分块时回到原来那块，而不是让用户重新点一次
 let lastEditingIndex = 0
-const HINT_STORAGE_KEY = "siyuan-canvas-block-editor-hint-seen"
-const hintDismissed = ref(false)
-try {
-  hintDismissed.value = localStorage.getItem(HINT_STORAGE_KEY) === "1"
-}
-catch {
-  // localStorage 不可用时每次会话都显示提示
-}
-const hintText = computed(() => {
-  const lang = typeof document === "undefined" ? "" : document.documentElement.lang
-  return lang.startsWith("en")
-    ? "Enter: new paragraph · Shift+Enter: line break · Ctrl/Cmd+E: whole card"
-    : "Enter 分段 · Shift+Enter 换行 · Ctrl/Cmd+E 整卡编辑"
-})
 // 代码块编辑时只显示围栏内的内容，围栏本身不渲染，留在文本框里会让块高多出两行
 const editingFence = ref<{ fence: string; info: string } | null>(null)
 const editingCodeBlock = computed(
@@ -509,7 +495,7 @@ function handleRootClick(event: MouseEvent) {
     return
   }
   const target = event.target as HTMLElement | null
-  if (!target || target.closest("[data-block-index]") || target.closest(".canvas-markdown-editor__mode") || target.closest(".canvas-markdown-editor__hint")) {
+  if (!target || target.closest("[data-block-index]") || target.closest(".canvas-markdown-editor__mode")) {
     return
   }
   if ((window.getSelection()?.toString() ?? "").trim() !== "") {
@@ -522,16 +508,6 @@ function handleRootClick(event: MouseEvent) {
   const index = localBlocks.value.length
   localBlocks.value = [...localBlocks.value, ""]
   startEdit(index)
-}
-
-function dismissHint() {
-  hintDismissed.value = true
-  try {
-    localStorage.setItem(HINT_STORAGE_KEY, "1")
-  }
-  catch {
-    // ignore
-  }
 }
 
 /** 粘贴：多段内容按空行拆成多个块，单段内容就地插入。 */
@@ -925,23 +901,6 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         />
       </div>
     </template>
-    <div
-      v-if="mode === 'blocks' && editingIndex >= 0 && !hintDismissed"
-      class="canvas-markdown-editor__hint"
-      data-testid="canvas-markdown-editor-hint"
-    >
-      <span class="canvas-markdown-editor__hint-text">{{ hintText }}</span>
-      <button
-        class="canvas-markdown-editor__hint-close"
-        type="button"
-        tabindex="-1"
-        aria-label="关闭提示"
-        @pointerdown.stop
-        @click.stop="dismissHint"
-      >
-        ×
-      </button>
-    </div>
   </div>
 </template>
 
@@ -1059,52 +1018,6 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
   padding: 10px;
   border-radius: 10px;
   background: var(--canvas-code-bg);
-}
-
-/* 提示条绝对定位在卡片右下角，不参与正文排版，切块时不会把卡片顶高 */
-/* 快捷键提示放在卡片左下角，给右下角的模式按钮让位 */
-.canvas-markdown-editor__hint {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: calc(100% - 76px);
-  padding: 1px 2px 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--b3-theme-background, #ffffff) 82%, transparent);
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--b3-theme-on-surface-light, color-mix(in srgb, var(--canvas-text) 55%, transparent));
-  user-select: none;
-  pointer-events: none;
-}
-
-.canvas-markdown-editor__hint-close {
-  pointer-events: auto;
-}
-
-.canvas-markdown-editor__hint-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.canvas-markdown-editor__hint-close {
-  border: 0;
-  background: transparent;
-  padding: 0 2px;
-  font-size: 13px;
-  line-height: 1;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-.canvas-markdown-editor__hint-close:hover {
-  opacity: 1;
 }
 
 .canvas-markdown-editor__textarea {

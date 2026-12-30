@@ -2994,6 +2994,11 @@ function showHelpDialog() {
     { key: t("helpShortcutDragSecondary"), action: t("helpActionDragSecondary") },
     { key: t("helpShortcutDragNode"), action: t("helpActionDragNode") },
     { key: t("helpShortcutDragAnchor"), action: t("helpActionDragAnchor") },
+    { key: t("helpShortcutBlockEnter"), action: t("helpActionBlockEnter") },
+    { key: t("helpShortcutBlockShiftEnter"), action: t("helpActionBlockShiftEnter") },
+    { key: t("helpShortcutBlockWholeCard"), action: t("helpActionBlockWholeCard") },
+    { key: t("helpShortcutBlockEscape"), action: t("helpActionBlockEscape") },
+    { key: t("helpShortcutBlockShiftClick"), action: t("helpActionBlockShiftClick") },
   ]
   openHelpDialog(t("helpDialogTitle"), shortcuts)
 }

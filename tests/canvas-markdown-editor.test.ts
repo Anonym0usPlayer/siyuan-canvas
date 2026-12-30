@@ -287,18 +287,11 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
-  it("编辑态显示快捷键提示，关闭后不再出现", async () => {
-    localStorage.removeItem("siyuan-canvas-block-editor-hint-seen")
+  it("编辑态不再显示快捷键提示条", async () => {
     const wrapper = await mountEditor("甲")
-    expect(wrapper.find('[data-testid="canvas-markdown-editor-hint"]').exists()).toBe(false)
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
-    const hint = wrapper.find('[data-testid="canvas-markdown-editor-hint"]')
-    expect(hint.exists()).toBe(true)
-    expect(hint.text()).toContain("Shift+Enter")
-    await wrapper.find(".canvas-markdown-editor__hint-close").trigger("click")
     expect(wrapper.find('[data-testid="canvas-markdown-editor-hint"]').exists()).toBe(false)
-    expect(localStorage.getItem("siyuan-canvas-block-editor-hint-seen")).toBe("1")
-    localStorage.removeItem("siyuan-canvas-block-editor-hint-seen")
+    expect(wrapper.find(".canvas-markdown-editor__hint").exists()).toBe(false)
     wrapper.unmount()
   })
 
