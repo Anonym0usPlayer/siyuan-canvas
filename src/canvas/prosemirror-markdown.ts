@@ -65,6 +65,36 @@ export function docToMarkdown(doc: ProseMirrorNode): string {
   return canvasMarkdownSerializer.serialize(doc).replace(/\n{3,}/g, "\n\n").trim()
 }
 
+const UNSUPPORTED_PATTERNS: Array<[string, RegExp]> = [
+  // 表格：表头行 + 分隔行
+  ["table", /^\s*\|.+\|\s*$[\s\S]*?^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/m],
+  // 任务列表
+  ["task-list", /^\s*[-*+]\s+\[[ xX]\]\s+/m],
+  // 脚注引用与定义
+  ["footnote", /\[\^[^\]\s]+\]/],
+  // GFM 删除线
+  ["strikethrough", /~~[^~\n]+~~/],
+  // 块级 HTML：CommonMark 编辑器里会被当成纯文本转义
+  ["html-block", /^\s*<(?:div|table|section|details|summary|figure|iframe|video|audio|svg|style|script|br|hr)\b/im],
+]
+
+/**
+ * 判断一段卡片文本里是否含有 ProseMirror 编辑器无法无损表达的 GFM 语法。
+ *
+ * 卡片的展示态走 marked（支持表格、任务列表、脚注、删除线），而编辑器 schema 只覆盖
+ * CommonMark 子集；这类内容一旦在富文本里被重新序列化就会被破坏（表格塌成一行、
+ * 任务列表变成普通列表、脚注被当成链接），因此需要退回源码编辑。
+ */
+export function findUnsupportedMarkdownSyntax(markdown: string): string[] {
+  const source = String(markdown ?? "")
+  if (!source.trim()) {
+    return []
+  }
+  // 代码块里的内容不参与判断，避免把示例代码误判成不支持的语法
+  const stripped = source.replace(/^```[\s\S]*?^```/gm, "")
+  return UNSUPPORTED_PATTERNS.filter(([, pattern]) => pattern.test(stripped)).map(([name]) => name)
+}
+
 /** 判断两段 Markdown 在「编辑后写回」意义下是否等价，避免无改动也触发保存。 */
 export function isSameMarkdown(left: string, right: string): boolean {
   return docToMarkdown(markdownToDoc(left)) === docToMarkdown(markdownToDoc(right))

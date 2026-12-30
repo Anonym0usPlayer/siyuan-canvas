@@ -15,34 +15,34 @@ importers:
         specifier: ^16.4.2
         version: 16.4.2
       prosemirror-commands:
-        specifier: ^1.7.3
+        specifier: 1.7.3
         version: 1.7.3
       prosemirror-history:
-        specifier: ^1.5.3
+        specifier: 1.5.3
         version: 1.5.3
       prosemirror-inputrules:
-        specifier: ^1.7.0
+        specifier: 1.7.0
         version: 1.7.0
       prosemirror-keymap:
-        specifier: ^1.2.3
+        specifier: 1.2.3
         version: 1.2.3
       prosemirror-markdown:
-        specifier: ^1.14.3
+        specifier: 1.14.3
         version: 1.14.3
       prosemirror-model:
-        specifier: ^1.26.0
+        specifier: 1.26.0
         version: 1.26.0
       prosemirror-schema-basic:
-        specifier: ^1.2.5
+        specifier: 1.2.5
         version: 1.2.5
       prosemirror-schema-list:
-        specifier: ^1.6.1
+        specifier: 1.6.1
         version: 1.6.1
       prosemirror-state:
-        specifier: ^1.4.4
+        specifier: 1.4.4
         version: 1.4.4
       prosemirror-view:
-        specifier: ^1.46.0
+        specifier: 1.46.0
         version: 1.46.0
       vue:
         specifier: ^3.3.8

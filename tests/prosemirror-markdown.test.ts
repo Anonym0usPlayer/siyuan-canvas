@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { canvasMarkdownSchema, docToMarkdown, isSameMarkdown, markdownToDoc } from "@/canvas/prosemirror-markdown"
+import {
+  canvasMarkdownSchema,
+  docToMarkdown,
+  findUnsupportedMarkdownSyntax,
+  isSameMarkdown,
+  markdownToDoc,
+} from "@/canvas/prosemirror-markdown"
 
 describe("prosemirror-markdown", () => {
   it("parses common markdown blocks into prosemirror nodes", () => {
@@ -44,6 +50,16 @@ describe("prosemirror-markdown", () => {
     const markdown = docToMarkdown(markdownToDoc("- 项目一\n\n  第二段\n\n- 项目二"))
 
     expect(markdown).toBe("- 项目一\n\n  第二段\n\n- 项目二")
+  })
+
+  it("识别富文本编辑器无法无损表达的 GFM 语法", () => {
+    expect(findUnsupportedMarkdownSyntax("| A | B |\n| --- | --- |\n| 1 | 2 |")).toEqual(["table"])
+    expect(findUnsupportedMarkdownSyntax("- [ ] 待办")).toEqual(["task-list"])
+    expect(findUnsupportedMarkdownSyntax("引用[^1]\n\n[^1]: 正文")).toEqual(["footnote"])
+    expect(findUnsupportedMarkdownSyntax("~~删掉~~")).toEqual(["strikethrough"])
+    expect(findUnsupportedMarkdownSyntax("<div>块</div>")).toEqual(["html-block"])
+    expect(findUnsupportedMarkdownSyntax("普通正文\n\n- 列表\n\n# 标题")).toEqual([])
+    expect(findUnsupportedMarkdownSyntax("```\n| A | B |\n| --- | --- |\n```")).toEqual([])
   })
 
   it("treats equivalent markdown as unchanged and different text as changed", () => {

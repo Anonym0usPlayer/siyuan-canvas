@@ -8,7 +8,12 @@ import { liftListItem, splitListItem } from "prosemirror-schema-list"
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { canvasMarkdownSchema, docToMarkdown, markdownToDoc } from "../../canvas/prosemirror-markdown"
+import {
+  canvasMarkdownSchema,
+  docToMarkdown,
+  findUnsupportedMarkdownSyntax,
+  markdownToDoc,
+} from "../../canvas/prosemirror-markdown"
 
 defineOptions({ name: "CanvasProseMirrorEditor" })
 
@@ -23,9 +28,24 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLDivElement | null>(null)
+const sourceRef = ref<HTMLTextAreaElement | null>(null)
 const isEmpty = ref(props.modelValue.trim() === "")
 let view: EditorView | null = null
 let mounted = false
+
+/**
+ * 表格、任务列表、脚注、删除线、块级 HTML 这些 GFM 语法在 CommonMark schema 里没有对应节点，
+ * 在富文本里重新序列化会被破坏，因此这类卡片退回纯文本源码编辑，保证一个字符都不改写。
+ */
+const unsupportedSyntax = ref(findUnsupportedMarkdownSyntax(props.modelValue))
+const sourceMode = ref(unsupportedSyntax.value.length > 0)
+const sourceText = ref(props.modelValue)
+const sourceHint = computed(() => {
+  const lang = document.documentElement.getAttribute("lang") || ""
+  return lang.toLowerCase().startsWith("en")
+    ? "Source mode: this card uses syntax the rich-text editor cannot preserve (table / task list / footnote / strikethrough / HTML)."
+    : "源码模式：该卡片含表格、任务列表、脚注、删除线或 HTML，富文本编辑会破坏语法。"
+})
 
 const placeholderText = computed(() => props.placeholder || "")
 
@@ -90,11 +110,24 @@ function handleDocumentBlur() {
 }
 
 function focus() {
+  if (sourceMode.value) {
+    sourceRef.value?.focus()
+    return
+  }
   view?.focus()
 }
 
 /** 聚焦并把光标放到文末，避免开始编辑时内容被插到文档开头。 */
 function focusAtEnd() {
+  if (sourceMode.value) {
+    const element = sourceRef.value
+    if (!element) {
+      return
+    }
+    element.focus()
+    element.setSelectionRange(element.value.length, element.value.length)
+    return
+  }
   if (!view) {
     return
   }
@@ -104,6 +137,10 @@ function focusAtEnd() {
 }
 
 function selectAll() {
+  if (sourceMode.value) {
+    sourceRef.value?.select()
+    return
+  }
   if (!view) {
     return
   }
@@ -112,7 +149,11 @@ function selectAll() {
 }
 
 function setMarkdown(markdown: string) {
-  if (!view) {
+  sourceText.value = markdown
+  sourceMode.value = findUnsupportedMarkdownSyntax(markdown).length > 0
+  if (sourceMode.value || !view) {
+    isEmpty.value = markdown.trim() === ""
+    emit("update:modelValue", markdown)
     return
   }
   const doc = markdownToDoc(markdown)
@@ -131,11 +172,24 @@ function finish() {
 }
 
 function getMarkdown() {
+  if (sourceMode.value) {
+    return sourceText.value
+  }
   return view ? docToMarkdown(view.state.doc) : props.modelValue
 }
 
+function handleSourceInput(event: Event) {
+  sourceText.value = (event.target as HTMLTextAreaElement).value
+  isEmpty.value = sourceText.value.trim() === ""
+  emit("update:modelValue", sourceText.value)
+}
+
+function handleSourceEscape() {
+  emit("finish")
+}
+
 onMounted(() => {
-  if (!host.value) {
+  if (sourceMode.value || !host.value) {
     return
   }
   view = new EditorView(host.value, {
@@ -167,6 +221,15 @@ onBeforeUnmount(() => {
 watch(
   () => props.modelValue,
   (value) => {
+    const reasons = findUnsupportedMarkdownSyntax(value)
+    unsupportedSyntax.value = reasons
+    if (reasons.length > 0) {
+      sourceMode.value = true
+      sourceText.value = value
+      isEmpty.value = value.trim() === ""
+      return
+    }
+    sourceMode.value = false
     if (!mounted || !view) {
       return
     }
@@ -183,7 +246,20 @@ defineExpose({ focus, focusAtEnd, selectAll, setMarkdown, finish, getMarkdown })
 </script>
 
 <template>
+  <div v-if="sourceMode" class="canvas-prosemirror canvas-prosemirror--source markdown-preview">
+    <div class="canvas-prosemirror__hint">{{ sourceHint }}</div>
+    <textarea
+      ref="sourceRef"
+      class="canvas-prosemirror__source"
+      spellcheck="false"
+      :value="sourceText"
+      @input="handleSourceInput"
+      @blur="handleDocumentBlur"
+      @keydown.esc.stop.prevent="handleSourceEscape"
+    />
+  </div>
   <div
+    v-else
     ref="host"
     class="canvas-prosemirror markdown-preview"
     :data-empty="isEmpty ? 'true' : 'false'"
@@ -207,6 +283,34 @@ defineExpose({ focus, focusAtEnd, selectAll, setMarkdown, finish, getMarkdown })
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     caret-color: var(--b3-theme-primary, #4a7cf7);
+  }
+
+  &--source {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__hint {
+    color: var(--b3-theme-on-surface-light, #8a8f99);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  &__source {
+    flex: 1;
+    width: 100%;
+    min-height: 120px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    outline: none;
+    resize: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   &[data-empty="true"]::before {
