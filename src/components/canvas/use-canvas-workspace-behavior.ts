@@ -49,21 +49,6 @@ interface CanvasWorkspaceBehaviorOptions {
   onStartQueryEditing?: (node: CanvasNode) => void
 }
 
-/** 富文本编辑器（ProseMirror）暴露的最小接口，链接/分组卡片仍沿用原生 textarea。 */
-export interface CanvasRichTextEditorHandle {
-  focus: () => void
-  focusAtEnd: () => void
-  selectAll: () => void
-}
-
-function isRichTextEditorHandle(value: unknown): value is CanvasRichTextEditorHandle {
-  if (!value || typeof value !== "object") {
-    return false
-  }
-  const candidate = value as Partial<CanvasRichTextEditorHandle>
-  return typeof candidate.focus === "function" && typeof candidate.selectAll === "function" && typeof candidate.focusAtEnd === "function"
-}
-
 export function useCanvasWorkspaceBehavior(
   editor: CanvasWorkspaceEditor,
   options: CanvasWorkspaceBehaviorOptions = {},
@@ -71,7 +56,7 @@ export function useCanvasWorkspaceBehavior(
   const editingMarkdown = ref("")
   const editingNodeId = ref("")
   const editingOriginalText = ref("")
-  const editingTextareaRef = ref<HTMLTextAreaElement | CanvasRichTextEditorHandle>()
+  const editingTextareaRef = ref<HTMLTextAreaElement>()
   const canvasShellRef = ref<HTMLElement>()
   const edgeToolbarRef = ref<HTMLElement>()
   const selectionToolbarRef = ref<HTMLElement>()
@@ -100,12 +85,8 @@ export function useCanvasWorkspaceBehavior(
       : null
   })
 
-  function setEditingTextareaRef(value: unknown) {
-    if (value instanceof HTMLTextAreaElement || isRichTextEditorHandle(value)) {
-      editingTextareaRef.value = value
-      return
-    }
-    editingTextareaRef.value = undefined
+  function setEditingTextareaRef(value: Element | null) {
+    editingTextareaRef.value = value instanceof HTMLTextAreaElement ? value : undefined
   }
 
   function syncSelectionToolbarThemeMode() {
@@ -236,24 +217,11 @@ export function useCanvasWorkspaceBehavior(
     editingMarkdown.value = initialText
     editingOriginalText.value = initialText
     void nextTick(() => {
-      const target = editingTextareaRef.value
-      if (!target) {
-        return
-      }
-      if (isRichTextEditorHandle(target)) {
-        if (initialText === "New note") {
-          target.selectAll()
-          target.focus()
-        } else {
-          target.focusAtEnd()
-        }
-        return
-      }
-      target.focus()
+      editingTextareaRef.value?.focus()
       if (initialText === "New note") {
-        target.select()
+        editingTextareaRef.value?.select()
       } else {
-        target.setSelectionRange(editingMarkdown.value.length, editingMarkdown.value.length)
+        editingTextareaRef.value?.setSelectionRange(editingMarkdown.value.length, editingMarkdown.value.length)
       }
     })
   }

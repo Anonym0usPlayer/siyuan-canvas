@@ -425,13 +425,12 @@
             >
               <template v-if="shouldRenderNodeContent(node)">
                 <template v-if="node.type === 'text'">
-                <CanvasProseMirrorEditor
+                <textarea
                   v-if="editingNodeId === node.id"
                   :ref="setEditingTextareaRef"
                   v-model="editingMarkdown"
-                  class="canvas-node__editor canvas-node__editor--rich"
-                  :placeholder="t('canvasTextPlaceholder') || '输入文本，支持 Markdown'"
-                  @finish="commitTextNodeEditing"
+                  class="canvas-node__editor"
+                  @blur="commitTextNodeEditing"
                 />
                 <div
                   v-else
@@ -1739,7 +1738,6 @@ import CanvasFileCard from "@/components/canvas/CanvasFileCard.vue"
 import CanvasMinimap from "@/components/canvas/CanvasMinimap.vue"
 import CanvasPresentationController from "@/components/canvas/CanvasPresentationController.vue"
 import CanvasPngExportDialog from "@/components/canvas/CanvasPngExportDialog.vue"
-import CanvasProseMirrorEditor from "@/components/canvas/CanvasProseMirrorEditor.vue"
 import {
   CLEAR_SELECTION_COLOR,
   getCanvasNodeContentStyle as resolveCanvasNodeContentStyle,
