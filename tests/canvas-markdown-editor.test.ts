@@ -341,6 +341,48 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("块首退格把两块合并成一块", async () => {
+    const wrapper = await mountEditor("甲段\n\n乙段")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(0, 0)
+    await textarea.trigger("keydown", { key: "Backspace" })
+    await nextTick()
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["甲段乙段"])
+    const merged = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(merged.value).toBe("甲段乙段")
+    expect(merged.selectionStart).toBe(2)
+    wrapper.unmount()
+  })
+
+  it("块尾 Delete 把下一块并入当前块", async () => {
+    const wrapper = await mountEditor("甲段\n\n乙段\n\n丙段")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(2, 2)
+    await textarea.trigger("keydown", { key: "Delete" })
+    await nextTick()
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["甲段\n\n乙段丙段"])
+    const merged = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(merged.value).toBe("乙段丙段")
+    expect(merged.selectionStart).toBe(2)
+    wrapper.unmount()
+  })
+
+  it("块中间退格仍是普通删字符，不跨块合并", async () => {
+    const wrapper = await mountEditor("甲段\n\n乙段")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(1, 1)
+    await textarea.trigger("keydown", { key: "Backspace" })
+    await nextTick()
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")

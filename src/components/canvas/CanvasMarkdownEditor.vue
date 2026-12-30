@@ -606,18 +606,58 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (event.key === "Backspace" && draft.value === "" && editingIndex.value > 0) {
-    event.preventDefault()
-    const index = editingIndex.value
-    const next = [...localBlocks.value]
-    const previous = next[index - 1] ?? ""
-    next.splice(index, 1)
-    localBlocks.value = next
-    editingIndex.value = index - 1
-    draft.value = previous
-    emitValue(next)
-    focusTextarea()
+  if (event.key === "Backspace" && editingIndex.value > 0) {
+    const element = event.target as HTMLTextAreaElement
+    // 只在光标紧贴块首时合并；块内有选区或光标在中间都交给浏览器原生删除
+    if (element.selectionStart === 0 && element.selectionEnd === 0) {
+      event.preventDefault()
+      mergeAdjacentBlock("previous")
+      return
+    }
   }
+
+  if (event.key === "Delete" && editingIndex.value >= 0) {
+    const element = event.target as HTMLTextAreaElement
+    if (element.selectionStart === draft.value.length && element.selectionEnd === draft.value.length) {
+      event.preventDefault()
+      mergeAdjacentBlock("next")
+    }
+  }
+}
+
+/** 把相邻两块拼回一块：逐块渲染下，跨越块边界的删除只能靠模型层合并来模拟。 */
+function mergeAdjacentBlock(direction: "previous" | "next") {
+  const index = editingIndex.value
+  if (index < 0) {
+    return
+  }
+  const blocks = [...localBlocks.value]
+  if (direction === "previous") {
+    if (index === 0) {
+      return
+    }
+    const head = (blocks[index - 1] ?? "").replace(/\s+$/u, "")
+    const merged = `${head}${draft.value}`
+    blocks.splice(index - 1, 2, merged)
+    localBlocks.value = blocks
+    editingIndex.value = index - 1
+    draft.value = merged
+    lastEditingIndex = editingIndex.value
+    emitValue(blocks)
+    focusTextarea(head.length)
+    return
+  }
+  if (index >= blocks.length - 1) {
+    return
+  }
+  const head = draft.value.replace(/\s+$/u, "")
+  const tail = (blocks[index + 1] ?? "").replace(/^\s+/u, "")
+  const merged = `${head}${tail}`
+  blocks.splice(index, 2, merged)
+  localBlocks.value = blocks
+  draft.value = merged
+  emitValue(blocks)
+  focusTextarea(head.length)
 }
 
 function handleTextareaBlur(index: number) {
