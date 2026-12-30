@@ -725,7 +725,7 @@ describe("canvas plugin lifecycle", () => {
     expect(externalRefreshSelect.value).toBe("auto")
     expect(showCanvasThumbnailsInput.checked).toBe(false)
     expect(showNodeHeaderInput.checked).toBe(true)
-    expect(showDragAlignmentGuidesInput.checked).toBe(false)
+    expect(showDragAlignmentGuidesInput.checked).toBe(true)
 
     detectExternalChangesInput.checked = false
     detectExternalChangesInput.dispatchEvent(new Event("change"))
@@ -800,7 +800,7 @@ describe("canvas plugin lifecycle", () => {
       presentationMaskOpacity: 60,
       presentationStyle: "zoom",
       showCanvasThumbnails: false,
-      showDragAlignmentGuides: false,
+      showDragAlignmentGuides: true,
       showNodeHeader: true,
       autoCreateTextCardOnDrag: false,
     }))

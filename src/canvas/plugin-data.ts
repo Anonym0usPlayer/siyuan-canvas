@@ -81,7 +81,7 @@ export function createDefaultCanvasPluginSettings(): CanvasPluginSettings {
     externalRefreshMode: "auto",
     enableDebugLog: false,
     noteCreationDirectory: "",
-    showDragAlignmentGuides: false,
+    showDragAlignmentGuides: true,
     showCanvasThumbnails: false,
     showNodeHeader: true,
     presentationStyle: "zoom",

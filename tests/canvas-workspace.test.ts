@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import {
+  beforeEach,
   describe,
   expect,
   it,
@@ -19,6 +20,11 @@ import zhCN from "@/i18n/zh_CN.json"
 vi.mock("@/canvas/help-dialog", () => ({
   openHelpDialog: vi.fn(),
 }))
+
+beforeEach(() => {
+  // 自定义颜色会写入 localStorage，跨用例/跨进程（--localstorage-file）残留会让色板状态不确定
+  localStorage.removeItem("siyuan-canvas-last-custom-color")
+})
 
 import { openHelpDialog } from "@/canvas/help-dialog"
 
@@ -1134,6 +1140,29 @@ describe("CanvasWorkspace", () => {
     expect(wrapper.find("[data-testid='top-toolbar-zoom-out']").exists()).toBe(false)
     expect(wrapper.find("[data-testid='top-toolbar-zoom-in']").exists()).toBe(false)
     expect(wrapper.find("[data-testid='top-toolbar-reset-viewport']").exists()).toBe(false)
+  })
+
+  it("renders the zoom percentage indicator and resets to actual size on click", async () => {
+    currentEditor = createEditorMock()
+    currentEditor.viewport.scale = 1.5
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: createPluginMock(),
+        setTitle: vi.fn(),
+      },
+    })
+
+    const indicator = wrapper.find("[data-testid='zoom-indicator']")
+    expect(indicator.exists()).toBe(true)
+    expect(indicator.text()).toBe("150%")
+    expect(indicator.attributes("title")).toBe("实际大小 (Shift+0)")
+
+    currentEditor.viewport.scale = 0.8
+    await indicator.trigger("click")
+
+    expect(currentEditor.zoomToActualSize).toHaveBeenCalled()
   })
 
   it("wires stage interaction to canvas-surface activation and renders the bottom toolbar when active", async () => {

@@ -2816,3 +2816,37 @@ html[data-theme-mode="dark"] .stage--presentation-mask::before {
     }
   }
 }
+
+/* 右下角缩放比例指示器：点击回到 100% */
+.canvas-zoom-indicator {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--canvas-floating-border);
+  border-radius: 14px;
+  background: var(--canvas-floating-bg);
+  box-shadow: var(--canvas-shadow);
+  backdrop-filter: blur(14px);
+  color: var(--b3-theme-on-surface, var(--b3-theme-on-background));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--b3-theme-primary);
+    color: var(--b3-theme-primary);
+  }
+
+  &--above-minimap {
+    bottom: 152px;
+  }
+}

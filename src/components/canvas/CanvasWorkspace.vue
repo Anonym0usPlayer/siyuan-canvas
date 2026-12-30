@@ -1559,6 +1559,18 @@
           :editor="editor"
         />
 
+        <button
+          type="button"
+          class="canvas-zoom-indicator"
+          :class="{ 'canvas-zoom-indicator--above-minimap': showCanvasThumbnails }"
+          :title="t('toolbarZoomActual')"
+          :aria-label="t('toolbarZoomActual')"
+          data-testid="zoom-indicator"
+          @click="editor.zoomToActualSize()"
+        >
+          {{ Math.round((editor.viewport?.scale ?? 1) * 100) }}%
+        </button>
+
         <div
           v-if="editor.isRelayouting"
           class="canvas-relayout-overlay"
