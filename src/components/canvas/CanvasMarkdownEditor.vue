@@ -930,7 +930,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
       class="canvas-markdown-editor__hint"
       data-testid="canvas-markdown-editor-hint"
     >
-      <span>{{ hintText }}</span>
+      <span class="canvas-markdown-editor__hint-text">{{ hintText }}</span>
       <button
         class="canvas-markdown-editor__hint-close"
         type="button"
@@ -950,6 +950,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 .canvas-markdown-editor {
   position: relative;
   height: 100%;
+  /* 底部留出模式按钮和快捷键提示的位置，正文不会压到按钮下面 */
+  padding-bottom: 24px;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -1060,15 +1062,16 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 }
 
 /* 提示条绝对定位在卡片右下角，不参与正文排版，切块时不会把卡片顶高 */
+/* 快捷键提示放在卡片左下角，给右下角的模式按钮让位 */
 .canvas-markdown-editor__hint {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: 0;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - 8px);
+  max-width: calc(100% - 76px);
   padding: 1px 2px 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--b3-theme-background, #ffffff) 82%, transparent);
@@ -1081,6 +1084,12 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 
 .canvas-markdown-editor__hint-close {
   pointer-events: auto;
+}
+
+.canvas-markdown-editor__hint-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .canvas-markdown-editor__hint-close {
@@ -1137,12 +1146,12 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 }
 
 /* 编辑态右上角的小切换按钮，平时不出现 */
+/* 整卡/分区切换放在卡片右下角 */
 .canvas-markdown-editor__mode {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  align-self: flex-end;
-  margin-bottom: 4px;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
   padding: 1px 6px;
   border: 1px solid var(--b3-border-color);
   border-radius: 4px;
