@@ -49,8 +49,24 @@ function blockHtml(markdown: string): string {
   return props.render(markdown)
 }
 
+let latestTextarea: HTMLTextAreaElement | undefined
+
 function setTextareaRef(element: unknown) {
-  textareaRef.value = element instanceof HTMLTextAreaElement ? element : undefined
+  if (element instanceof HTMLTextAreaElement) {
+    latestTextarea = element
+    textareaRef.value = element
+  }
+  // 忽略 null：切块时旧 textarea 卸载会把 ref 置空，紧接着新节点才挂上来，
+  // 这里保留最近一次真实节点，由 resolveTextarea 判断是否仍在文档里。
+}
+
+/** 取当前仍在文档中的 textarea；ref 可能指向已卸载的旧节点。 */
+function resolveTextarea(): HTMLTextAreaElement | undefined {
+  if (latestTextarea?.isConnected) {
+    return latestTextarea
+  }
+  const found = rootRef.value?.querySelector("textarea.canvas-markdown-editor__textarea")
+  return found instanceof HTMLTextAreaElement ? found : undefined
 }
 
 function autoSizeTextarea(element: HTMLTextAreaElement) {
@@ -62,15 +78,31 @@ function autoSizeSource(element: HTMLTextAreaElement) {
   element.style.height = `${Math.max(element.scrollHeight, 120)}px`
 }
 
-function focusTextarea() {
+function focusTextarea(caret: "start" | "end" = "end", index = editingIndex.value) {
   void nextTick(() => {
-    const element = textareaRef.value
+    const element = resolveTextarea()
     if (!element) {
       return
     }
     autoSizeTextarea(element)
     element.focus()
-    element.setSelectionRange(element.value.length, element.value.length)
+    const offset = caret === "start" ? 0 : element.value.length
+    element.setSelectionRange(offset, offset)
+
+    // 切块时同一次渲染可能重建 textarea，nextTick 里拿到的是旧节点；
+    // 下一帧再确认一次焦点，仍停留在目标块时才补聚焦，避免抢走用户的点击焦点。
+    requestAnimationFrame(() => {
+      if (editingIndex.value !== index) {
+        return
+      }
+      const current = resolveTextarea()
+      if (!current || document.activeElement === current) {
+        return
+      }
+      current.focus()
+      const position = caret === "start" ? 0 : current.value.length
+      current.setSelectionRange(position, position)
+    })
   })
 }
 
@@ -81,7 +113,7 @@ function emitValue(blocks: string[]) {
   }
 }
 
-function startEdit(index: number) {
+function startEdit(index: number, caret: "start" | "end" = "end") {
   if (editingIndex.value === index) {
     return
   }
@@ -91,7 +123,8 @@ function startEdit(index: number) {
   editingIndex.value = index
   draft.value = localBlocks.value[index] ?? ""
   pendingInnerPointer = false
-  focusTextarea()
+  pendingBlockIndex = -1
+  focusTextarea(caret, index)
 }
 
 function commitBlock() {
@@ -218,8 +251,55 @@ function insertBlockAfterCurrent() {
   focusTextarea()
 }
 
+/**
+ * 上下左右跨块移动：像一整篇文档那样，光标到行首/行尾时切到相邻块。
+ * 只有单行块首/块尾、或多行块的首行/末行才会跳，块内换行仍交给浏览器。
+ * 返回 true 表示已处理。
+ */
+function navigateAcrossBlocks(event: KeyboardEvent): boolean {
+  if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
+    return false
+  }
+  const element = resolveTextarea()
+  if (!element || editingIndex.value < 0) {
+    return false
+  }
+  if (element.selectionStart !== element.selectionEnd) {
+    return false
+  }
+  const caret = element.selectionStart
+  const value = element.value
+
+  let target = -1
+  let nextCaret: "start" | "end" = "start"
+  if (event.key === "ArrowUp" && !value.slice(0, caret).includes("\n")) {
+    target = editingIndex.value - 1
+    nextCaret = "end"
+  } else if (event.key === "ArrowDown" && !value.slice(caret).includes("\n")) {
+    target = editingIndex.value + 1
+    nextCaret = "start"
+  } else if (event.key === "ArrowLeft" && caret === 0) {
+    target = editingIndex.value - 1
+    nextCaret = "end"
+  } else if (event.key === "ArrowRight" && caret === value.length) {
+    target = editingIndex.value + 1
+    nextCaret = "start"
+  }
+
+  if (target < 0 || target >= localBlocks.value.length) {
+    return false
+  }
+  event.preventDefault()
+  startEdit(target, nextCaret)
+  return true
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.isComposing) {
+    return
+  }
+
+  if (navigateAcrossBlocks(event)) {
     return
   }
 
@@ -303,7 +383,7 @@ function findBlockIndex(target: Node | null): number {
 
 function handleRootPointerDown(event: PointerEvent) {
   const target = event.target as Node | null
-  if (target && (textareaRef.value?.contains(target) || sourceRef.value?.contains(target))) {
+  if (target && (resolveTextarea()?.contains(target) || sourceRef.value?.contains(target))) {
     return
   }
   event.stopPropagation()
@@ -331,7 +411,7 @@ function selectAll() {
   if (localBlocks.value.length === 0) {
     startEdit(0)
     void nextTick(() => {
-      textareaRef.value?.select()
+      resolveTextarea()?.select()
     })
     return
   }
