@@ -99,15 +99,18 @@
   margin-bottom: 4px;
 }
 
+/* li 里的段落不再额外撑高：编辑态一行就是一个控件，渲染态也要贴着 li 行盒，
+   否则嵌套列表会比编辑态多出 20 多像素 */
 .markdown-preview li > p {
-  margin-bottom: 4px;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .markdown-preview ul ul,
 .markdown-preview ol ul {
   list-style-type: circle;
-  margin-top: 4px;
-  margin-bottom: 4px;
+  margin-top: 0;
+  margin-bottom: 0;
   padding-left: 20px;
 }
 
@@ -121,8 +124,8 @@
 .markdown-preview ol ol,
 .markdown-preview ul ol {
   list-style-type: lower-alpha;
-  margin-top: 4px;
-  margin-bottom: 4px;
+  margin-top: 0;
+  margin-bottom: 0;
   padding-left: 20px;
 }
 

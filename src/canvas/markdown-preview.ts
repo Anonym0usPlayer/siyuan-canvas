@@ -560,5 +560,7 @@ export function renderMarkdownPreview(markdown: string): string {
 
   rendered = restorePlaceholders(rendered, "HTML", restoredHtmlPlaceholders)
 
-  return rendered.trim()
+  // marked 会在块级标签之间留下换行；卡片内容区是 pre-wrap，这些换行会被当成空行撑高 22px，
+  // 导致嵌套列表比编辑态多一行。这里只删标签之间的空白，代码块内部的换行不受影响。
+  return rendered.replace(/>\s*\n\s*</g, "><").trim()
 }

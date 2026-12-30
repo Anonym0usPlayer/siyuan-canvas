@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, nextTick, onUpdated, ref, watch } from "vue"
 
 import { joinMarkdownBlocks, markdownBlockSpacing, resolveBlockEnterAction, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
+import {
+  continuationMarker,
+  fromAbsoluteOffset,
+  indentPixel,
+  isEmptyMarkerLine,
+  replaceLineText,
+  splitDraftLines,
+  toAbsoluteOffset,
+  type MarkdownLine,
+} from "@/canvas/markdown-lines"
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -23,7 +33,6 @@ const draft = ref("")
 const mode = ref<"blocks" | "source">("blocks")
 const sourceDraft = ref("")
 const sourceRef = ref<HTMLTextAreaElement>()
-const textareaRef = ref<HTMLTextAreaElement>()
 const rootRef = ref<HTMLElement>()
 // 点到组件内另一块时会先触发 textarea 失焦再触发 click，用它区分"切块"和"离开编辑器"
 let pendingInnerPointer = false
@@ -59,25 +68,94 @@ function parseFenceBlock(source: string): { fence: string; info: string; body: s
   }
   return { fence, info, body: lines.slice(1, end).join("\n") }
 }
-// 编辑态沿用渲染态的排版：标题/列表/引用的字号、行高、缩进都按渲染结果给，
-// 否则同一个块在「源码文本框」和「渲染结果」之间高度不同，切块就会上下跳。
-const editingBlockClass = computed(() => {
-  const source = draft.value
-  const heading = /^(#{1,6})\s/u.exec(source)
-  if (heading) {
-    return [`canvas-markdown-editor__textarea--h${heading[1].length}`]
+// 逐行渲染：每行自己的语法类型决定字号/缩进，避免"整块一个 textarea"时
+// 一块里混排行只能套一种样式、以及 text-indent 只对首行生效的问题。
+const draftLines = computed(() => splitDraftLines(draft.value, { forceCode: editingCodeBlock.value }))
+// 一行一个 textarea；用「活节点集合 + data-line-index」定位，
+// 因为卸载旧块时 Vue 会先给 ref 传 null，按 index 存 Map 会把新节点一起删掉。
+const lineNodes = new Set<HTMLTextAreaElement>()
+const activeLine = ref(0)
+
+function setLineRef(element: unknown, index: number) {
+  if (element instanceof HTMLTextAreaElement) {
+    element.dataset.lineIndex = String(index)
+    lineNodes.add(element)
   }
-  if (/^\s*>\s?/u.test(source)) {
-    return ["canvas-markdown-editor__textarea--quote"]
+}
+
+function pruneLineNodes() {
+  for (const node of lineNodes) {
+    if (!node.isConnected) {
+      lineNodes.delete(node)
+    }
   }
-  if (/^\s*\d+[.)]\s+/u.test(source)) {
-    return ["canvas-markdown-editor__textarea--ordered"]
+}
+
+function lineNode(index: number): HTMLTextAreaElement | undefined {
+  pruneLineNodes()
+  for (const node of lineNodes) {
+    if (node.dataset.lineIndex === String(index)) {
+      return node
+    }
   }
-  if (/^\s*[-*+]\s+/u.test(source)) {
-    return ["canvas-markdown-editor__textarea--list"]
+  return undefined
+}
+
+function firstLineNode(): HTMLTextAreaElement | undefined {
+  pruneLineNodes()
+  return [...lineNodes][0]
+}
+
+function lineClass(line: MarkdownLine): string[] {
+  switch (line.kind) {
+    case "h1":
+    case "h2":
+    case "h3":
+    case "h4":
+    case "h5":
+    case "h6":
+      return [`canvas-markdown-editor__textarea--${line.kind}`]
+    case "quote":
+      return ["canvas-markdown-editor__textarea--quote"]
+    case "ordered":
+      return ["canvas-markdown-editor__textarea--ordered"]
+    case "task":
+      return ["canvas-markdown-editor__textarea--task"]
+    case "list":
+      return ["canvas-markdown-editor__textarea--list"]
+    case "code":
+      return ["canvas-markdown-editor__textarea--code"]
+    default:
+      return []
   }
-  return []
-})
+}
+
+function lineStyle(line: MarkdownLine) {
+  const offset = indentPixel(line.indent)
+  return offset > 0 ? { marginLeft: `${offset}px` } : undefined
+}
+
+function lineIndexOf(element: HTMLTextAreaElement | undefined): number {
+  return element ? Number(element.dataset.lineIndex ?? activeLine.value) : activeLine.value
+}
+
+/** 当前光标在整段块源码里的绝对偏移（不含跨块）。 */
+function caretAbsolute(element = currentTextarea()): number {
+  if (!element) {
+    return draft.value.length
+  }
+  return toAbsoluteOffset(draft.value, lineIndexOf(element), element.selectionStart ?? 0)
+}
+
+function selectionAbsolute(element = currentTextarea()): { start: number; end: number } {
+  const caret = caretAbsolute(element)
+  if (!element) {
+    return { start: caret, end: caret }
+  }
+  const delta = (element.selectionEnd ?? 0) - (element.selectionStart ?? 0)
+  return { start: caret, end: caret + delta }
+}
+
 // 编辑态块间距按渲染口径走：标题后 8px、同类列表项之间 0，其余 10px
 const blockSpacing = computed(() => markdownBlockSpacing(localBlocks.value))
 
@@ -130,18 +208,13 @@ function blockHtml(markdown: string): string {
   return props.render(markdown)
 }
 
-function setTextareaRef(element: unknown) {
-  if (!(element instanceof HTMLTextAreaElement)) {
-    // 切块时旧 textarea 卸载会把 ref 置空，紧随其后才挂上新节点；
-    // 这里忽略空值，由 currentTextarea 判断节点是否仍在文档里。
-    return
-  }
-  textareaRef.value = element
-}
-
-/** 取当前仍挂在文档里的 textarea；ref 可能指向已被卸载的旧节点。 */
+/** 取当前仍挂在文档里的行文本框：优先焦点所在的那一行。 */
 function currentTextarea(): HTMLTextAreaElement | undefined {
-  const node = textareaRef.value
+  const focused = document.activeElement
+  if (focused instanceof HTMLTextAreaElement && rootRef.value?.contains(focused)) {
+    return focused
+  }
+  const node = lineNode(activeLine.value)
   if (node?.isConnected) {
     return node
   }
@@ -159,33 +232,83 @@ function autoSizeSource(element: HTMLTextAreaElement) {
   element.style.height = `${element.scrollHeight}px`
 }
 
+/** 逐行文本框各自算高度；行内换行后也要重算。 */
+function autoSizeLines() {
+  pruneLineNodes()
+  for (const node of lineNodes) {
+    autoSizeTextarea(node)
+  }
+}
+
+// 程序性改写 draft 后要落的光标位置：等 DOM 更新完再应用，
+// 否则浏览器会把光标抛到行尾（value 重设的默认行为）。
+let pendingCaret: number | null = null
+
+onUpdated(() => {
+  if (pendingCaret === null || editingIndex.value < 0) {
+    return
+  }
+  const target = pendingCaret
+  pendingCaret = null
+  const position = fromAbsoluteOffset(draft.value, target)
+  const element = lineNode(position.index)
+  if (!element?.isConnected) {
+    return
+  }
+  element.focus()
+  activeLine.value = position.index
+  element.setSelectionRange(position.offset, position.offset)
+  autoSizeTextarea(element)
+})
+
+/** 把光标放到块源码里的绝对偏移处（会自动落到对应行）。 */
 function focusTextarea(caret?: number | "start" | "end", index = editingIndex.value) {
+  const target = caret === "start" ? 0 : caret === "end" || caret === undefined ? draft.value.length : caret
+  pendingCaret = target
   void nextTick(() => {
-    const element = currentTextarea()
+    const target = caret === "start" ? 0 : caret === "end" || caret === undefined ? draft.value.length : caret
+    const position = fromAbsoluteOffset(draft.value, target)
+    const element = lineNode(position.index) ?? firstLineNode()
     if (!element) {
       return
     }
     autoSizeTextarea(element)
-    autoSizeTextarea(element)
     element.focus()
-    const position = caret === "start" ? 0 : caret === "end" || caret === undefined ? element.value.length : caret
-    element.setSelectionRange(position, position)
+    activeLine.value = position.index
+    element.setSelectionRange(position.offset, position.offset)
 
-    // 切块时同一次渲染可能重建 textarea，nextTick 拿到的可能是旧节点；
+    // 切块时同一次渲染可能重建控件，nextTick 拿到的可能是旧节点；
     // 下一帧确认焦点，仍停留在目标块时才补聚焦，避免抢走用户点击的焦点。
     requestAnimationFrame(() => {
       if (editingIndex.value !== index) {
         return
       }
-      const current = currentTextarea()
-      if (!current || document.activeElement === current) {
+      const current = lineNode(position.index)
+      if (!current?.isConnected) {
         return
       }
-      current.focus()
-      const offset = caret === "start" ? 0 : caret === "end" || caret === undefined ? current.value.length : caret
-      current.setSelectionRange(offset, offset)
+      // 程序性改写 draft 会让 DOM 值重设、光标跳到末尾，这里再纠正一次
+      if (document.activeElement !== current) {
+        current.focus()
+      }
+      current.setSelectionRange(position.offset, position.offset)
     })
   })
+}
+
+watch(draft, () => {
+  if (editingIndex.value < 0) {
+    return
+  }
+  void nextTick(autoSizeLines)
+})
+
+/** 行控件输入：只把这一行的正文写回块源码，其余行原样保留。 */
+function onLineInput(event: Event, index: number) {
+  const element = event.target as HTMLTextAreaElement
+  activeLine.value = index
+  draft.value = replaceLineText(draft.value, index, element.value)
+  autoSizeTextarea(element)
 }
 
 function emitValue(blocks: string[]) {
@@ -395,27 +518,12 @@ function handleSourceKeydown(event: KeyboardEvent) {
 /** 在块内插入一个换行（代码围栏内、Shift+Enter 之外的 Enter 场景）。 */
 function insertPlainNewline(start: number, end: number) {
   draft.value = draft.value.slice(0, start) + "\n" + draft.value.slice(end)
-  const caret = start + 1
-  void nextTick(() => {
-    const target = currentTextarea()
-    if (!target) {
-      return
-    }
-    autoSizeTextarea(target)
-    target.setSelectionRange(caret, caret)
-  })
+  focusTextarea(start + 1)
 }
 
 /** 把编辑区光标放到指定位置，并重新计算高度。 */
 function restoreCaret(caret: number) {
-  void nextTick(() => {
-    const target = currentTextarea()
-    if (!target) {
-      return
-    }
-    autoSizeTextarea(target)
-    target.setSelectionRange(caret, caret)
-  })
+  focusTextarea(caret)
 }
 
 function insertBlockAfterCurrent() {
@@ -424,9 +532,9 @@ function insertBlockAfterCurrent() {
     return
   }
 
-  const element = currentTextarea()
-  const start = element ? element.selectionStart : draft.value.length
-  const end = element ? element.selectionEnd : draft.value.length
+  const selection = selectionAbsolute()
+  const start = selection.start
+  const end = selection.end
   const action = resolveBlockEnterAction(draft.value, start)
 
   // 代码围栏里按 Enter 只换行，否则会把代码块拆成两个块
@@ -545,9 +653,9 @@ function handlePaste(event: ClipboardEvent) {
     return
   }
   const index = editingIndex.value
-  const element = currentTextarea()
-  const start = element ? element.selectionStart : draft.value.length
-  const end = element ? element.selectionEnd : draft.value.length
+  const selection = selectionAbsolute()
+  const start = selection.start
+  const end = selection.end
   const merged = draft.value.slice(0, start) + text + draft.value.slice(end)
   event.preventDefault()
 
@@ -592,70 +700,118 @@ function navigateAcrossBlocks(event: KeyboardEvent): boolean {
   if (element.selectionStart !== element.selectionEnd) {
     return false
   }
+  const lineIndex = lineIndexOf(element)
   const caret = element.selectionStart
   const value = element.value
+  const lastLine = draftLines.value.length - 1
 
-  let target = -1
-  let nextCaret: "start" | "end" = "start"
   if (event.key === "ArrowUp" && !value.slice(0, caret).includes("\n")) {
-    target = editingIndex.value - 1
-    nextCaret = "end"
-  } else if (event.key === "ArrowDown" && !value.slice(caret).includes("\n")) {
-    target = editingIndex.value + 1
-    nextCaret = "start"
-  } else if (event.key === "ArrowLeft" && caret === 0) {
-    target = editingIndex.value - 1
-    nextCaret = "end"
-  } else if (event.key === "ArrowRight" && caret === value.length) {
-    target = editingIndex.value + 1
-    nextCaret = "start"
-  }
-
-  if (target < 0 || target >= localBlocks.value.length) {
+    if (lineIndex > 0) {
+      event.preventDefault()
+      focusLine(lineIndex - 1, "end")
+      return true
+    }
+    if (editingIndex.value > 0) {
+      event.preventDefault()
+      startEdit(editingIndex.value - 1, "end")
+      return true
+    }
     return false
   }
-  event.preventDefault()
-  startEdit(target, nextCaret)
-  return true
+  if (event.key === "ArrowDown" && !value.slice(caret).includes("\n")) {
+    if (lineIndex < lastLine) {
+      event.preventDefault()
+      focusLine(lineIndex + 1, "start")
+      return true
+    }
+    if (editingIndex.value < localBlocks.value.length - 1) {
+      event.preventDefault()
+      startEdit(editingIndex.value + 1, "start")
+      return true
+    }
+    return false
+  }
+  if (event.key === "ArrowLeft" && caret === 0) {
+    if (lineIndex > 0) {
+      event.preventDefault()
+      focusLine(lineIndex - 1, "end")
+      return true
+    }
+    if (editingIndex.value > 0) {
+      event.preventDefault()
+      startEdit(editingIndex.value - 1, "end")
+      return true
+    }
+    return false
+  }
+  if (event.key === "ArrowRight" && caret === value.length) {
+    if (lineIndex < lastLine) {
+      event.preventDefault()
+      focusLine(lineIndex + 1, "start")
+      return true
+    }
+    if (editingIndex.value < localBlocks.value.length - 1) {
+      event.preventDefault()
+      startEdit(editingIndex.value + 1, "start")
+      return true
+    }
+    return false
+  }
+  return false
 }
 
-/** Tab / Shift+Tab：列表项按 4 个空格增减缩进，代码块内插入两个空格，其余情况只吃掉按键避免焦点跳走。 */
+/** 光标落到同一块内的某一行。 */
+function focusLine(index: number, caret: "start" | "end" = "end") {
+  void nextTick(() => {
+    const node = lineNode(index)
+    if (!node?.isConnected) {
+      return
+    }
+    autoSizeTextarea(node)
+    node.focus()
+    activeLine.value = index
+    const offset = caret === "start" ? 0 : node.value.length
+    node.setSelectionRange(offset, offset)
+  })
+}
+
+/** Tab / Shift+Tab：当前行按 4 个空格增减缩进，代码块内插入空格，其余情况吞掉按键避免焦点跳走。 */
 function adjustIndentation(event: KeyboardEvent) {
-  const element = event.target as HTMLTextAreaElement
-  const value = element.value
+  const element = currentTextarea()
+  if (!element) {
+    return
+  }
+  const lineIndex = lineIndexOf(element)
+  const line = draftLines.value[lineIndex]
+  if (!line) {
+    return
+  }
   const caret = element.selectionStart ?? 0
 
   if (editingCodeBlock.value) {
     if (event.shiftKey) {
       return
     }
-    draft.value = `${value.slice(0, caret)}    ${value.slice(caret)}`
-    focusTextarea(caret + 4)
+    draft.value = `${element.value.slice(0, caret)}    ${element.value.slice(caret)}`
+    focusTextarea(toAbsoluteOffset(draft.value, lineIndex, caret + 4))
     return
   }
 
-  const lineStart = value.lastIndexOf("\n", Math.max(caret - 1, 0)) + 1
-  const breakAt = value.indexOf("\n", caret)
-  const lineEnd = breakAt === -1 ? value.length : breakAt
-  const line = value.slice(lineStart, lineEnd)
-  const match = /^(\s*)(?:[-+*]|\d+[.)])(?:\s+|$)/.exec(line)
-  if (!match) {
+  // 只有列表/引用这类有标记的行才谈缩进；普通段落 Tab 不改内容
+  if (!["list", "ordered", "task", "quote"].includes(line.kind)) {
     return
   }
 
-  const indent = match[1].length
-  if (event.shiftKey) {
-    if (indent === 0) {
-      return
-    }
-    const remove = Math.min(4, indent)
-    draft.value = value.slice(0, lineStart) + value.slice(lineStart + remove)
-    focusTextarea(Math.max(lineStart, caret - remove))
+  const delta = event.shiftKey ? -4 : 4
+  const nextIndent = Math.max(0, line.indent + delta)
+  if (nextIndent === line.indent) {
     return
   }
-
-  draft.value = `${value.slice(0, lineStart)}    ${value.slice(lineStart)}`
-  focusTextarea(caret + 4)
+  const raws = draft.value.split("\n")
+  raws[lineIndex] = `${" ".repeat(nextIndent)}${line.text}`
+  draft.value = raws.join("\n")
+  const nextCaret = Math.max(0, Math.min(caret + (nextIndent - line.indent), line.text.length))
+  focusTextarea(toAbsoluteOffset(draft.value, lineIndex, nextCaret))
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -710,23 +866,58 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (event.key === "Backspace" && editingIndex.value > 0) {
-    const element = event.target as HTMLTextAreaElement
-    // 只在光标紧贴块首时合并；块内有选区或光标在中间都交给浏览器原生删除
-    if (element.selectionStart === 0 && element.selectionEnd === 0) {
-      event.preventDefault()
-      mergeAdjacentBlock("previous")
+  const element = currentTextarea()
+  const lineIndex = element ? lineIndexOf(element) : -1
+  const line = lineIndex >= 0 ? draftLines.value[lineIndex] : undefined
+
+  if (event.key === "Backspace" && element && line && element.selectionStart === 0 && element.selectionEnd === 0) {
+    event.preventDefault()
+    // 行首退格：先回退缩进，行内已无缩进再与上一行合并，块首则并到上一块
+    if (line.indent > 0) {
+      const raws = draft.value.split("\n")
+      raws[lineIndex] = line.text
+      draft.value = raws.join("\n")
+      focusTextarea(toAbsoluteOffset(draft.value, lineIndex, 0))
       return
     }
+    if (lineIndex > 0) {
+      mergeLineWithPrevious(lineIndex)
+      return
+    }
+    if (editingIndex.value > 0) {
+      mergeAdjacentBlock("previous")
+    }
+    return
   }
 
-  if (event.key === "Delete" && editingIndex.value >= 0) {
-    const element = event.target as HTMLTextAreaElement
-    if (element.selectionStart === draft.value.length && element.selectionEnd === draft.value.length) {
-      event.preventDefault()
-      mergeAdjacentBlock("next")
+  if (event.key === "Delete" && element && line && element.selectionStart === element.value.length && element.selectionEnd === element.value.length) {
+    event.preventDefault()
+    if (lineIndex < draftLines.value.length - 1) {
+      mergeLineWithNext(lineIndex)
+      return
     }
+    mergeAdjacentBlock("next")
   }
+}
+
+/** 行首退格：把当前行并到上一行行尾。 */
+function mergeLineWithPrevious(lineIndex: number) {
+  const raws = draft.value.split("\n")
+  const previous = raws[lineIndex - 1] ?? ""
+  const current = (raws[lineIndex] ?? "").replace(/^[ \t]+/u, "")
+  raws.splice(lineIndex - 1, 2, `${previous}${current}`)
+  draft.value = raws.join("\n")
+  focusTextarea(toAbsoluteOffset(draft.value, lineIndex - 1, previous.length))
+}
+
+/** 行尾 Delete：把下一行并到当前行行尾。 */
+function mergeLineWithNext(lineIndex: number) {
+  const raws = draft.value.split("\n")
+  const current = raws[lineIndex] ?? ""
+  const next = (raws[lineIndex + 1] ?? "").replace(/^[ \t]+/u, "")
+  raws.splice(lineIndex, 2, `${current}${next}`)
+  draft.value = raws.join("\n")
+  focusTextarea(toAbsoluteOffset(draft.value, lineIndex, current.length))
 }
 
 /** 把相邻两块拼回一块：逐块渲染下，跨越块边界的删除只能靠模型层合并来模拟。 */
@@ -764,9 +955,14 @@ function mergeAdjacentBlock(direction: "previous" | "next") {
   focusTextarea(head.length)
 }
 
-function handleTextareaBlur(index: number) {
+function handleTextareaBlur(index: number, event?: FocusEvent) {
   // 切块时旧 textarea 被移除会补发一次 blur，此时 editingIndex 已指向新块，需忽略
   if (index !== editingIndex.value) {
+    return
+  }
+  // 同一块内换行也会触发 blur，焦点仍留在编辑器里时不提交
+  const next = event?.relatedTarget
+  if (next instanceof HTMLElement && rootRef.value?.contains(next)) {
     return
   }
   const switchingBlock = pendingInnerPointer
@@ -898,22 +1094,33 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
       >
         {{ placeholder || "点击输入" }}
       </button>
-      <textarea
-        v-if="editingIndex === 0"
-        :ref="setTextareaRef"
-        v-model="draft"
-        class="canvas-markdown-editor__textarea"
-        :class="[editingBlockClass, { 'canvas-markdown-editor__textarea--code': editingCodeBlock }]"
-        rows="1"
-        spellcheck="false"
-        :placeholder="placeholder || '输入内容'"
-        @blur="handleTextareaBlur(0)"
-        @compositionstart="handleCompositionStart"
-        @compositionend="handleCompositionEnd"
-        @paste="handlePaste"
-        @input="autoSizeTextarea(($event.target as HTMLTextAreaElement))"
-        @keydown="handleKeydown"
-      />
+      <div v-if="editingIndex === 0" class="canvas-markdown-editor__lines">
+        <div
+          v-for="(line, lineIndex) in draftLines"
+          :key="lineIndex"
+          class="canvas-markdown-editor__line"
+          :class="`canvas-markdown-editor__line--${line.kind}`"
+          :style="lineStyle(line)"
+          :data-line-index="lineIndex"
+        >
+          <textarea
+            :ref="(element) => setLineRef(element, lineIndex)"
+            :value="line.text"
+            class="canvas-markdown-editor__textarea"
+            :class="lineClass(line)"
+            rows="1"
+            spellcheck="false"
+            :placeholder="lineIndex === 0 ? (placeholder || '输入内容') : ''"
+            @focus="activeLine = lineIndex"
+            @blur="handleTextareaBlur(0, $event)"
+            @compositionstart="handleCompositionStart"
+            @compositionend="handleCompositionEnd"
+            @paste="handlePaste"
+            @input="onLineInput($event, lineIndex)"
+            @keydown="handleKeydown"
+          />
+        </div>
+      </div>
     </template>
 
     <template v-else>
@@ -926,21 +1133,36 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
         :data-block-index="index"
         @click="handleBlockClick(index, $event)"
       >
-        <textarea
+        <div
           v-if="editingIndex === index"
-          :ref="setTextareaRef"
-          v-model="draft"
-          class="canvas-markdown-editor__textarea"
-          :class="[editingBlockClass, { 'canvas-markdown-editor__textarea--code': editingCodeBlock }]"
-          rows="1"
-          spellcheck="false"
-          @blur="handleTextareaBlur(index)"
-          @compositionstart="handleCompositionStart"
-          @compositionend="handleCompositionEnd"
-          @paste="handlePaste"
-          @input="autoSizeTextarea(($event.target as HTMLTextAreaElement))"
-          @keydown="handleKeydown"
-        />
+          class="canvas-markdown-editor__lines"
+          :class="{ 'canvas-markdown-editor__lines--code': editingCodeBlock }"
+        >
+          <div
+            v-for="(line, lineIndex) in draftLines"
+            :key="lineIndex"
+            class="canvas-markdown-editor__line"
+            :class="`canvas-markdown-editor__line--${line.kind}`"
+            :style="lineStyle(line)"
+            :data-line-index="lineIndex"
+          >
+            <textarea
+              :ref="(element) => setLineRef(element, lineIndex)"
+              :value="line.text"
+              class="canvas-markdown-editor__textarea"
+              :class="lineClass(line)"
+              rows="1"
+              spellcheck="false"
+              @focus="activeLine = lineIndex"
+              @blur="handleTextareaBlur(index, $event)"
+              @compositionstart="handleCompositionStart"
+              @compositionend="handleCompositionEnd"
+              @paste="handlePaste"
+              @input="onLineInput($event, lineIndex)"
+              @keydown="handleKeydown"
+            />
+          </div>
+        </div>
         <div
           v-else
           class="canvas-markdown-editor__rendered markdown-preview"
@@ -1060,12 +1282,42 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 }
 
 /* 渲染态每个 li 之间还有 4px 间距，编辑态把这段间距折进行高，块高才一致 */
-/* 悬挂缩进：列表标记落在渲染态项目符号的位置，正文回到 22px 文字列，避免看起来像多缩进一级 */
+/* 逐行渲染后 text-indent 就只作用在这一行上，悬挂缩进才真正等于渲染态：
+   标记落在项目符号位置（22px），正文回到 36px 文字列，和渲染态的 li 左边界一致 */
 .canvas-markdown-editor .canvas-markdown-editor__textarea--list,
-.canvas-markdown-editor .canvas-markdown-editor__textarea--ordered {
-  padding-left: 22px;
+.canvas-markdown-editor .canvas-markdown-editor__textarea--ordered,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--task {
+  padding-left: 36px;
   text-indent: -1em;
-  line-height: 26px;
+  line-height: 22px;
+}
+
+/* 勾选项的标记是 `- [ ] `，比普通项目符号宽约 16px，补足宽度后正文才落在 36px */
+.canvas-markdown-editor .canvas-markdown-editor__textarea--task {
+  padding-left: 54px;
+  text-indent: -2.2em;
+}
+
+.canvas-markdown-editor__lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-markdown-editor__lines--code {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--canvas-code-bg);
+}
+
+.canvas-markdown-editor__line {
+  display: block;
+}
+
+/* 渲染态 li 自带 4px 下间距，行容器补上同样的间距，逐项位置才对得上 */
+.canvas-markdown-editor__line--list,
+.canvas-markdown-editor__line--ordered,
+.canvas-markdown-editor__line--task {
+  margin-bottom: 4px;
 }
 
 /* 思源主题对全局 textarea 设了带 !important 的字体，这里必须更高权重才能生效 */
@@ -1075,9 +1327,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
   font-size: 12px !important;
   line-height: 22.4px;
   tab-size: 2;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--canvas-code-bg);
+  background: transparent;
 }
 
 .canvas-markdown-editor__textarea {
