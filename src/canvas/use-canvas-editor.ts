@@ -39,6 +39,12 @@ import {
   watch,
 } from "vue"
 import { measureNodeContentSize } from "@/canvas/node-content-measurement"
+import { startCanvasFilePoll } from "@/canvas/canvas-file-poll"
+import { parseCanvasDocument } from "@/canvas/format"
+import {
+  CANVAS_EMBED_REFRESH_EVENT,
+  type CanvasEmbedRefreshEventDetail,
+} from "@/canvas/canvas-embed-insert"
 import {
   putFile,
   readDir,
@@ -1239,6 +1245,8 @@ export function useCanvasEditor(
 
   // 自动保存：文档变脏后 1 秒静默保存到当前路径；拖拽/缩放或存在未决冲突期间挂起，结束后再恢复调度
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+  // 监听磁盘上的画布文件，AI/其他窗口写入后自动刷新
+  let stopCanvasFilePoll: (() => void) | null = null
   function scheduleAutoSave() {
     if (autoSaveTimer) {
       clearTimeout(autoSaveTimer)
@@ -1423,9 +1431,48 @@ export function useCanvasEditor(
     if (hostRoot) {
       unregisterCanvasSearchHost = registerCanvasSearchHost(createCanvasSearchHost(hostRoot))
     }
+    if (fileSource.value !== "local") {
+      stopCanvasFilePoll = startCanvasFilePoll({
+        readFile: async () => {
+          const path = state.filePath
+          if (!path) {
+            return null
+          }
+          const response = await fetch("/api/file/getFile", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ path }),
+          })
+          if (response.status !== 200) {
+            return null
+          }
+          return await response.text()
+        },
+        getKnownRaw: () => state.lastSavedRaw,
+        isDirty: () => state.isDirty || Boolean(state.conflict),
+        onReload: (raw) => {
+          const parsed = parseCanvasDocument(raw)
+          if (!parsed.document) {
+            return
+          }
+          state.replaceDocument(parsed.document, state.filePath, { raw })
+          void refreshFileNodeMetadata()
+          window.dispatchEvent(new CustomEvent<CanvasEmbedRefreshEventDetail>(CANVAS_EMBED_REFRESH_EVENT, {
+            detail: { path: state.filePath },
+          }))
+        },
+        onBlockedChange: () => {
+          showMessage(t("messageCanvasChangedWhileEditing"), 4000, "info")
+        },
+      })
+    }
   })
 
   onBeforeUnmount(() => {
+    stopCanvasFilePoll?.()
+    stopCanvasFilePoll = null
     if (autoSaveTimer) {
       clearTimeout(autoSaveTimer)
       autoSaveTimer = null

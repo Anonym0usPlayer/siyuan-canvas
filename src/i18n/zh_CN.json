@@ -207,6 +207,7 @@
   "messageUnableOpenCanvasFile": "无法打开 Canvas 文件。",
   "messageInvalidCanvasFile": "无效的 Canvas 文件。",
   "messageCanvasFileChangedOnDisk": "磁盘上的 Canvas 文件已变化，请先检查冲突面板后再保存。",
+  "messageCanvasChangedWhileEditing": "画布文件已被外部修改，你有未保存的改动，未自动刷新。",
   "messageUnableSaveCanvas": "无法保存 Canvas。",
   "messageFileMoved": "已将 {name} 移动到 {folder}",
   "messageUnableMoveFile": "无法移动文件。",

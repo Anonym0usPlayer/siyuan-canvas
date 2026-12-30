@@ -207,6 +207,7 @@
   "messageUnableOpenCanvasFile": "Unable to open canvas file.",
   "messageInvalidCanvasFile": "Invalid canvas file.",
   "messageCanvasFileChangedOnDisk": "Canvas file changed on disk. Review the conflict panel before saving again.",
+  "messageCanvasChangedWhileEditing": "The canvas file changed on disk. You have unsaved changes, so it was not reloaded.",
   "messageUnableSaveCanvas": "Unable to save canvas.",
   "messageFileMoved": "Moved {name} to {folder}",
   "messageUnableMoveFile": "Unable to move file.",
