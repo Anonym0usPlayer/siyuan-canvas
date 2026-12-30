@@ -14,6 +14,7 @@
 - `workspace-tree-core.ts` — pure workspace tree helpers: recursive directory reading, sorting, path collection, filename normalization
 - `canvas-embed-command.ts` — canvas embed command pipeline: path normalization, target document resolution, file loading, insertion
 - `canvas-embed-references.ts` — rewrite `custom-canvas-path` document embed references after a canvas file/folder rename or move path changes
+- `grid.ts` — canvas grid unit (22px = one text line), snapping helpers, card height from line count
 - `workspace-tree-refresh.ts` — Dock document tree auto-refresh pipeline: `ws-main` events, window focus, visibility, fallback polling, debounce/throttle
 - `canvas-file-poll.ts` — open canvas file poll: reload the editor when AI/MCP or other windows rewrite the file, defer while there are unsaved changes
 - `canvas-refresh-notice.ts` — bottom transient notice bar with one action button (undo after auto refresh, apply after a disk-change prompt)
