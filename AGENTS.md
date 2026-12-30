@@ -17,6 +17,10 @@
 - `workspace-tree-refresh.ts` — Dock document tree auto-refresh pipeline: `ws-main` events, window focus, visibility, fallback polling, debounce/throttle
 - `canvas-file-poll.ts` — open canvas file poll: reload the editor when AI/MCP or other windows rewrite the file, defer while there are unsaved changes
 - `canvas-refresh-notice.ts` — bottom transient notice bar with one action button (undo after auto refresh, apply after a disk-change prompt)
+- `markdown-blocks.ts` — split/join Markdown into paragraph-level blocks for the block editor, keeping fenced code intact
+- `electron-shell.ts` — resolve the Electron `shell` module (via `@electron/remote`, falling back to `require('electron')`); returns null in browsers
+- `explorer-target.ts` — turn a workspace-relative canvas path into absolute item/directory paths with the separator that matches the workspace
+- `workspace-directory.ts` — resolve the workspace directory from renderer config, `getConf`, then `getWorkspaces` (`workspaceDir` can be empty)
 - `use-canvas-editor-selection-ui.ts` — selection/edge toolbar placement, popover state, handle positions, size tracking
 - `document.ts` — node/edge CRUD (314 lines), barrel re-exports layout and group APIs
 - `document-layout.ts` — alignment, arrangement, distribution layout algorithms
@@ -30,6 +34,7 @@
 `src/components/canvas/` key components:
 - `CanvasWorkspace.vue` — main workspace shell with stage, toolbars, and sidebar
 - `CanvasWorkspaceTree.vue` — recursive workspace document tree (folder/file nodes, drag-drop)
+- `CanvasMarkdownEditor.vue` — block-level Markdown editor for text cards: one paragraph per control, Enter splits, multi-line paste splits blocks, Shift-click switches to source mode
 - `CanvasInspector.vue` — selection inspector: node/edge field editors, create-edge form
 - `CanvasPngExportDialog.vue` — PNG export dialog: range, background color options
 - `use-canvas-workspace-context-menu.ts` — workspace tree context-menu state and action dispatch
