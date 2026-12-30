@@ -875,8 +875,8 @@
 
 .canvas-icon-button[data-tooltip]::after,
 .bottom-toolbar__button[data-tooltip]::after,
-.selection-toolbar__button::after,
-.selection-toolbar__menu-button::after {
+.selection-toolbar__button[data-tooltip]::after,
+.selection-toolbar__menu-button[data-tooltip]::after {
   content: attr(data-tooltip);
   position: absolute;
   left: 50%;
@@ -903,10 +903,10 @@
 .canvas-icon-button[data-tooltip]:focus-visible::after,
 .bottom-toolbar__button[data-tooltip]:hover::after,
 .bottom-toolbar__button[data-tooltip]:focus-visible::after,
-.selection-toolbar__button:hover::after,
-.selection-toolbar__button:focus-visible::after,
-.selection-toolbar__menu-button:hover::after,
-.selection-toolbar__menu-button:focus-visible::after {
+.selection-toolbar__button[data-tooltip]:hover::after,
+.selection-toolbar__button[data-tooltip]:focus-visible::after,
+.selection-toolbar__menu-button[data-tooltip]:hover::after,
+.selection-toolbar__menu-button[data-tooltip]:focus-visible::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
@@ -2210,8 +2210,8 @@
   /* 触屏没有 hover 显示 tooltip 的语义，干脆禁用 ::after 的 tooltip 浮层避免 tap 抖动 */
       .canvas-icon-button[data-tooltip]::after,
   .bottom-toolbar__button[data-tooltip]::after,
-  .selection-toolbar__button::after,
-  .selection-toolbar__menu-button::after {
+  .selection-toolbar__button[data-tooltip]::after,
+  .selection-toolbar__menu-button[data-tooltip]::after {
     display: none;
   }
 

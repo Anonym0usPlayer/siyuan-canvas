@@ -1142,6 +1142,14 @@ describe("CanvasWorkspace", () => {
     expect(wrapper.find("[data-testid='top-toolbar-reset-viewport']").exists()).toBe(false)
   })
 
+  it("only renders selection toolbar tooltips for buttons that declare one", () => {
+    const stylesheet = readFileSync(resolve(__dirname, "../src/components/canvas/canvas-workspace.scss"), "utf-8").replace(/\r\n/g, "\n")
+
+    expect(stylesheet).toContain(".selection-toolbar__menu-button[data-tooltip]::after")
+    expect(stylesheet).toContain(".selection-toolbar__menu-button[data-tooltip]:hover::after")
+    expect(stylesheet).not.toMatch(/\.selection-toolbar__menu-button::after\s*\{/)
+  })
+
   it("renders the zoom percentage indicator and resets to actual size on click", async () => {
     currentEditor = createEditorMock()
     currentEditor.viewport.scale = 1.5
