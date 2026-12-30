@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 
 import { joinMarkdownBlocks, resolveBlockEnterAction, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
 
@@ -28,6 +28,24 @@ const rootRef = ref<HTMLElement>()
 // 点到组件内另一块时会先触发 textarea 失焦再触发 click，用它区分"切块"和"离开编辑器"
 let pendingInnerPointer = false
 let pendingBlockIndex = -1
+// 本次编辑会话开始时的块快照：Esc 放弃时整体还原（包括中途拆/合并过的块）
+let sessionSnapshot: string[] | null = null
+let lastFinishAt = 0
+const HINT_STORAGE_KEY = "siyuan-canvas-block-editor-hint-seen"
+const hintDismissed = ref(false)
+try {
+  hintDismissed.value = localStorage.getItem(HINT_STORAGE_KEY) === "1"
+}
+catch {
+  // localStorage 不可用时每次会话都显示提示
+}
+const hintText = computed(() => {
+  const lang = typeof document === "undefined" ? "" : document.documentElement.lang
+  return lang.startsWith("en")
+    ? "Enter: new paragraph · Shift+Enter: line break · Ctrl/Cmd+E: whole card"
+    : "Enter 分段 · Shift+Enter 换行 · Ctrl/Cmd+E 整卡编辑"
+})
+const editingCodeBlock = computed(() => /^\s*(`{3,}|~{3,})/.test(draft.value))
 // 整卡/分块互相切换时是程序性失焦，不应提交并退出编辑
 let switchingMode = false
 // 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
@@ -129,12 +147,25 @@ function emitValue(blocks: string[]) {
   }
 }
 
+function captureSession() {
+  if (sessionSnapshot === null) {
+    sessionSnapshot = [...localBlocks.value]
+  }
+}
+
+function clearSession() {
+  sessionSnapshot = null
+}
+
 function startEdit(index: number, caret?: "start" | "end") {
   if (editingIndex.value === index) {
     if (caret) {
       focusTextarea(caret, index)
     }
     return
+  }
+  if (editingIndex.value < 0) {
+    captureSession()
   }
   if (editingIndex.value >= 0) {
     commitBlock()
@@ -173,6 +204,14 @@ function commitBlock() {
 function cancelEdit() {
   editingIndex.value = -1
   draft.value = ""
+  mode.value = "blocks"
+  const snapshot = sessionSnapshot
+  clearSession()
+  lastFinishAt = Date.now()
+  if (snapshot) {
+    localBlocks.value = [...snapshot]
+    emitValue(localBlocks.value)
+  }
 }
 
 /** 切到整卡源码模式：所有块合并成一份 Markdown，可整体选中、整体替换。 */
@@ -196,6 +235,9 @@ function enterSourceMode(options: {
   selectAll?: boolean
   range?: { fromIndex: number; caret: number; toIndex: number }
 } = {}) {
+  if (editingIndex.value < 0) {
+    captureSession()
+  }
   if (mode.value === "source") {
     if (options.selectAll) {
       sourceRef.value?.select()
@@ -361,13 +403,56 @@ function insertBlockAfterCurrent() {
   focusTextarea(action.kind === "continuation" && tail === "" ? nextBlock.length : 0)
 }
 
-function handleBlockClick(index: number) {
+function handleBlockClick(index: number, event?: MouseEvent) {
+  const target = event?.target as HTMLElement | null
+  // 块里渲染出来的链接：默认单击会直接跳到浏览器、还会抢走编辑机会。
+  // 改为单击进入编辑，只有 Ctrl/Cmd+单击才放行真正的跳转。
+  if (target?.closest("a[href]")) {
+    if (event && (event.metaKey || event.ctrlKey)) {
+      return
+    }
+    event?.preventDefault()
+  }
   // 在预览态拖选文字时不进入编辑，否则选区会被 textarea 抢走、复制不了
   const selected = window.getSelection()?.toString() ?? ""
   if (selected.trim() !== "") {
     return
   }
   startEdit(index)
+}
+
+/** 点击卡片下方空白：在末尾续写一个新块（刚用点空隙退出编辑的同一手势不触发）。 */
+function handleRootClick(event: MouseEvent) {
+  if (mode.value !== "blocks" || editingIndex.value >= 0) {
+    return
+  }
+  if (Date.now() - lastFinishAt < 300) {
+    return
+  }
+  const target = event.target as HTMLElement | null
+  if (!target || target.closest("[data-block-index]") || target.closest(".canvas-markdown-editor__mode") || target.closest(".canvas-markdown-editor__hint")) {
+    return
+  }
+  if ((window.getSelection()?.toString() ?? "").trim() !== "") {
+    return
+  }
+  if (localBlocks.value.length === 0) {
+    startEdit(0)
+    return
+  }
+  const index = localBlocks.value.length
+  localBlocks.value = [...localBlocks.value, ""]
+  startEdit(index)
+}
+
+function dismissHint() {
+  hintDismissed.value = true
+  try {
+    localStorage.setItem(HINT_STORAGE_KEY, "1")
+  }
+  catch {
+    // ignore
+  }
 }
 
 /** 粘贴：多段内容按空行拆成多个块，单段内容就地插入。 */
@@ -525,6 +610,8 @@ function handleTextareaBlur(index: number) {
   pendingBlockIndex = -1
   commitBlock()
   if (!switchingBlock) {
+    clearSession()
+    lastFinishAt = Date.now()
     emit("finish")
     return
   }
@@ -605,6 +692,8 @@ function finish() {
   else {
     commitBlock()
   }
+  clearSession()
+  lastFinishAt = Date.now()
   emit("finish")
 }
 
@@ -617,6 +706,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
     class="canvas-markdown-editor"
     data-testid="canvas-markdown-editor"
     @pointerdown="handleRootPointerDown"
+    @click="handleRootClick"
   >
     <button
       v-if="mode === 'blocks' && editingIndex >= 0"
@@ -668,6 +758,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         :ref="setTextareaRef"
         v-model="draft"
         class="canvas-markdown-editor__textarea"
+        :class="{ 'canvas-markdown-editor__textarea--code': editingCodeBlock }"
         spellcheck="false"
         :placeholder="placeholder || '输入内容'"
         @blur="handleTextareaBlur(0)"
@@ -687,13 +778,14 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         :class="{ 'canvas-markdown-editor__block--editing': editingIndex === index }"
         data-testid="canvas-markdown-block"
         :data-block-index="index"
-        @click="handleBlockClick(index)"
+        @click="handleBlockClick(index, $event)"
       >
         <textarea
           v-if="editingIndex === index"
           :ref="setTextareaRef"
           v-model="draft"
           class="canvas-markdown-editor__textarea"
+          :class="{ 'canvas-markdown-editor__textarea--code': editingCodeBlock }"
           spellcheck="false"
           @blur="handleTextareaBlur(index)"
           @compositionstart="handleCompositionStart"
@@ -709,6 +801,23 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         />
       </div>
     </template>
+    <div
+      v-if="mode === 'blocks' && editingIndex >= 0 && !hintDismissed"
+      class="canvas-markdown-editor__hint"
+      data-testid="canvas-markdown-editor-hint"
+    >
+      <span>{{ hintText }}</span>
+      <button
+        class="canvas-markdown-editor__hint-close"
+        type="button"
+        tabindex="-1"
+        aria-label="关闭提示"
+        @pointerdown.stop
+        @click.stop="dismissHint"
+      >
+        ×
+      </button>
+    </div>
   </div>
 </template>
 
@@ -751,6 +860,41 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 .canvas-markdown-editor__rendered {
   min-height: 1.6em;
   white-space: normal;
+}
+
+/* 思源主题对全局 textarea 设了带 !important 的字体，这里必须更高权重才能生效 */
+.canvas-markdown-editor__textarea--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
+  font-size: 0.92em !important;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.canvas-markdown-editor__hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--b3-theme-on-surface-light, color-mix(in srgb, var(--canvas-text) 55%, transparent));
+  user-select: none;
+}
+
+.canvas-markdown-editor__hint-close {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.canvas-markdown-editor__hint-close:hover {
+  opacity: 1;
 }
 
 .canvas-markdown-editor__textarea {

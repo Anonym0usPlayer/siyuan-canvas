@@ -202,6 +202,106 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("会话内拆过块后 Esc 仍能整体放弃并还原块结构", async () => {
+    let model = "甲\n\n乙"
+    let wrapper: ReturnType<typeof mount>
+    wrapper = mount(CanvasMarkdownEditor, {
+      attachTo: document.body,
+      props: {
+        modelValue: model,
+        render: renderBlock,
+        "onUpdate:modelValue": (value: string) => {
+          model = value
+          void wrapper.setProps({ modelValue: value })
+        },
+      },
+    })
+    await nextTick()
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(1, 1)
+    await textarea.trigger("keydown", { key: "Enter" })
+    const paste = new Event("paste", { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, "clipboardData", { value: { getData: () => "丙\n\n丁" } })
+    wrapper.find("textarea").element.dispatchEvent(paste)
+    await nextTick()
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(4)
+    expect(model).toBe("甲\n\n丙\n\n丁\n\n乙")
+
+    await wrapper.find("textarea").trigger("keydown", { key: "Escape" })
+    await nextTick()
+    const blocks = wrapper.findAll('[data-testid="canvas-markdown-block"]')
+    expect(blocks).toHaveLength(2)
+    expect(blocks.map((block) => block.text())).toEqual(["甲", "乙"])
+    expect(wrapper.find("textarea").exists()).toBe(false)
+    expect(model).toBe("甲\n\n乙")
+    wrapper.unmount()
+  })
+
+  it("块内链接单击进入编辑，Ctrl/Cmd+单击才放行跳转", async () => {
+    const render = (markdown: string) => markdown.includes("链接")
+      ? '<p><a href="https://example.com" target="_blank" rel="noopener">链接</a></p>'
+      : `<p>${markdown}</p>`
+    const wrapper = mount(CanvasMarkdownEditor, {
+      attachTo: document.body,
+      props: { modelValue: "[链接](https://example.com)", render },
+    })
+    await nextTick()
+
+    const blocked = new MouseEvent("click", { bubbles: true, cancelable: true })
+    wrapper.find("a").element.dispatchEvent(blocked)
+    await nextTick()
+    expect(blocked.defaultPrevented).toBe(true)
+    expect(wrapper.find("textarea").exists()).toBe(true)
+    wrapper.unmount()
+
+    const second = mount(CanvasMarkdownEditor, {
+      attachTo: document.body,
+      props: { modelValue: "[链接](https://example.com)", render },
+    })
+    await nextTick()
+    const allowed = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })
+    second.find("a").element.dispatchEvent(allowed)
+    await nextTick()
+    expect(allowed.defaultPrevented).toBe(false)
+    expect(second.find("textarea").exists()).toBe(false)
+    second.unmount()
+  })
+
+  it("代码围栏块编辑态使用等宽样式", async () => {
+    const wrapper = await mountEditor("```\ncode\n```")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    expect(wrapper.find("textarea").classes()).toContain("canvas-markdown-editor__textarea--code")
+    wrapper.unmount()
+  })
+
+  it("点卡片空白处自动在末尾续写新块", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.find('[data-testid="canvas-markdown-editor"]').trigger("click")
+    await nextTick()
+    const blocks = wrapper.findAll('[data-testid="canvas-markdown-block"]')
+    expect(blocks).toHaveLength(3)
+    const textarea = wrapper.find("textarea")
+    expect(textarea.exists()).toBe(true)
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("")
+    wrapper.unmount()
+  })
+
+  it("编辑态显示快捷键提示，关闭后不再出现", async () => {
+    localStorage.removeItem("siyuan-canvas-block-editor-hint-seen")
+    const wrapper = await mountEditor("甲")
+    expect(wrapper.find('[data-testid="canvas-markdown-editor-hint"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const hint = wrapper.find('[data-testid="canvas-markdown-editor-hint"]')
+    expect(hint.exists()).toBe(true)
+    expect(hint.text()).toContain("Shift+Enter")
+    await wrapper.find(".canvas-markdown-editor__hint-close").trigger("click")
+    expect(wrapper.find('[data-testid="canvas-markdown-editor-hint"]').exists()).toBe(false)
+    expect(localStorage.getItem("siyuan-canvas-block-editor-hint-seen")).toBe("1")
+    localStorage.removeItem("siyuan-canvas-block-editor-hint-seen")
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
