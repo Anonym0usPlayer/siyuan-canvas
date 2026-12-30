@@ -49,24 +49,8 @@ function blockHtml(markdown: string): string {
   return props.render(markdown)
 }
 
-let latestTextarea: HTMLTextAreaElement | undefined
-
 function setTextareaRef(element: unknown) {
-  if (element instanceof HTMLTextAreaElement) {
-    latestTextarea = element
-    textareaRef.value = element
-  }
-  // 忽略 null：切块时旧 textarea 卸载会把 ref 置空，紧接着新节点才挂上来，
-  // 这里保留最近一次真实节点，由 resolveTextarea 判断是否仍在文档里。
-}
-
-/** 取当前仍在文档中的 textarea；ref 可能指向已卸载的旧节点。 */
-function resolveTextarea(): HTMLTextAreaElement | undefined {
-  if (latestTextarea?.isConnected) {
-    return latestTextarea
-  }
-  const found = rootRef.value?.querySelector("textarea.canvas-markdown-editor__textarea")
-  return found instanceof HTMLTextAreaElement ? found : undefined
+  textareaRef.value = element instanceof HTMLTextAreaElement ? element : undefined
 }
 
 function autoSizeTextarea(element: HTMLTextAreaElement) {
@@ -78,31 +62,16 @@ function autoSizeSource(element: HTMLTextAreaElement) {
   element.style.height = `${Math.max(element.scrollHeight, 120)}px`
 }
 
-function focusTextarea(caret: "start" | "end" = "end", index = editingIndex.value) {
+function focusTextarea(caret?: number) {
   void nextTick(() => {
-    const element = resolveTextarea()
+    const element = textareaRef.value
     if (!element) {
       return
     }
     autoSizeTextarea(element)
     element.focus()
-    const offset = caret === "start" ? 0 : element.value.length
-    element.setSelectionRange(offset, offset)
-
-    // 切块时同一次渲染可能重建 textarea，nextTick 里拿到的是旧节点；
-    // 下一帧再确认一次焦点，仍停留在目标块时才补聚焦，避免抢走用户的点击焦点。
-    requestAnimationFrame(() => {
-      if (editingIndex.value !== index) {
-        return
-      }
-      const current = resolveTextarea()
-      if (!current || document.activeElement === current) {
-        return
-      }
-      current.focus()
-      const position = caret === "start" ? 0 : current.value.length
-      current.setSelectionRange(position, position)
-    })
+    const position = caret ?? element.value.length
+    element.setSelectionRange(position, position)
   })
 }
 
@@ -113,7 +82,7 @@ function emitValue(blocks: string[]) {
   }
 }
 
-function startEdit(index: number, caret: "start" | "end" = "end") {
+function startEdit(index: number) {
   if (editingIndex.value === index) {
     return
   }
@@ -123,8 +92,7 @@ function startEdit(index: number, caret: "start" | "end" = "end") {
   editingIndex.value = index
   draft.value = localBlocks.value[index] ?? ""
   pendingInnerPointer = false
-  pendingBlockIndex = -1
-  focusTextarea(caret, index)
+  focusTextarea()
 }
 
 function commitBlock() {
@@ -157,7 +125,26 @@ function cancelEdit() {
 }
 
 /** 切到整卡源码模式：所有块合并成一份 Markdown，可整体选中、整体替换。 */
-function enterSourceMode(options: { selectAll?: boolean } = {}) {
+/** 某个块在整份源码里的起始偏移，口径与 joinMarkdownBlocks 一致。 */
+function blockStartOffset(index: number): number {
+  let offset = 0
+  for (let i = 0; i < localBlocks.value.length; i += 1) {
+    if (i === index) {
+      break
+    }
+    const text = (localBlocks.value[i] ?? "").replace(/\s+$/u, "")
+    if (text.trim() === "") {
+      continue
+    }
+    offset += text.length + 2
+  }
+  return offset
+}
+
+function enterSourceMode(options: {
+  selectAll?: boolean
+  range?: { fromIndex: number; caret: number; toIndex: number }
+} = {}) {
   if (mode.value === "source") {
     if (options.selectAll) {
       sourceRef.value?.select()
@@ -176,6 +163,14 @@ function enterSourceMode(options: { selectAll?: boolean } = {}) {
     element.focus()
     if (options.selectAll) {
       element.select()
+      return
+    }
+    if (options.range) {
+      const a = blockStartOffset(options.range.fromIndex) + options.range.caret
+      const b = blockStartOffset(options.range.toIndex)
+      const start = Math.max(0, Math.min(Math.min(a, b), element.value.length))
+      const end = Math.max(0, Math.min(Math.max(a, b), element.value.length))
+      element.setSelectionRange(start, end)
       return
     }
     element.setSelectionRange(element.value.length, element.value.length)
@@ -235,71 +230,70 @@ function insertBlockAfterCurrent() {
     return
   }
 
-  const text = draft.value.replace(/\s+$/u, "")
-  const next = [...localBlocks.value]
-  if (index < next.length) {
-    next[index] = text
-  } else {
-    next.push(text)
+  const element = textareaRef.value
+  const caret = element ? element.selectionStart : draft.value.length
+  const head = draft.value.slice(0, caret).replace(/\s+$/u, "")
+  const tail = draft.value.slice(caret).replace(/^\s+/u, "")
+  // 已经是一个空块时不再继续拆，避免连续回车堆出多个空行
+  if (head === "" && tail === "") {
+    return
   }
-  next.splice(index + 1, 0, "")
+
+  const next = [...localBlocks.value]
+  next[index] = head
+  next.splice(index + 1, 0, tail)
 
   localBlocks.value = next
   editingIndex.value = index + 1
-  draft.value = ""
+  draft.value = tail
   emitValue(next)
-  focusTextarea()
+  // 光标落在新块开头（即拆分位置），而不是末尾
+  focusTextarea(0)
 }
 
-/**
- * 上下左右跨块移动：像一整篇文档那样，光标到行首/行尾时切到相邻块。
- * 只有单行块首/块尾、或多行块的首行/末行才会跳，块内换行仍交给浏览器。
- * 返回 true 表示已处理。
- */
-function navigateAcrossBlocks(event: KeyboardEvent): boolean {
-  if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
-    return false
+/** 粘贴：多段内容按空行拆成多个块，单段内容就地插入。 */
+function handlePaste(event: ClipboardEvent) {
+  if (mode.value !== "blocks" || editingIndex.value < 0) {
+    return
   }
-  const element = resolveTextarea()
-  if (!element || editingIndex.value < 0) {
-    return false
+  const text = event.clipboardData?.getData("text/plain") ?? ""
+  if (text === "") {
+    return
   }
-  if (element.selectionStart !== element.selectionEnd) {
-    return false
-  }
-  const caret = element.selectionStart
-  const value = element.value
-
-  let target = -1
-  let nextCaret: "start" | "end" = "start"
-  if (event.key === "ArrowUp" && !value.slice(0, caret).includes("\n")) {
-    target = editingIndex.value - 1
-    nextCaret = "end"
-  } else if (event.key === "ArrowDown" && !value.slice(caret).includes("\n")) {
-    target = editingIndex.value + 1
-    nextCaret = "start"
-  } else if (event.key === "ArrowLeft" && caret === 0) {
-    target = editingIndex.value - 1
-    nextCaret = "end"
-  } else if (event.key === "ArrowRight" && caret === value.length) {
-    target = editingIndex.value + 1
-    nextCaret = "start"
-  }
-
-  if (target < 0 || target >= localBlocks.value.length) {
-    return false
-  }
+  const index = editingIndex.value
+  const element = textareaRef.value
+  const start = element ? element.selectionStart : draft.value.length
+  const end = element ? element.selectionEnd : draft.value.length
+  const merged = draft.value.slice(0, start) + text + draft.value.slice(end)
   event.preventDefault()
-  startEdit(target, nextCaret)
-  return true
+
+  const pieces = merged.includes("\n\n") || merged.includes("\r\n\r\n")
+    ? splitMarkdownBlocks(merged)
+    : [merged]
+  if (pieces.length <= 1) {
+    draft.value = merged
+    const caret = start + text.length
+    void nextTick(() => {
+      const target = textareaRef.value
+      if (target) {
+        autoSizeTextarea(target)
+        target.setSelectionRange(caret, caret)
+      }
+    })
+    return
+  }
+
+  const next = [...localBlocks.value]
+  next.splice(index, 1, ...pieces)
+  localBlocks.value = next
+  editingIndex.value = index + pieces.length - 1
+  draft.value = pieces[pieces.length - 1] ?? ""
+  emitValue(next)
+  focusTextarea(draft.value.length)
 }
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.isComposing) {
-    return
-  }
-
-  if (navigateAcrossBlocks(event)) {
     return
   }
 
@@ -383,7 +377,7 @@ function findBlockIndex(target: Node | null): number {
 
 function handleRootPointerDown(event: PointerEvent) {
   const target = event.target as Node | null
-  if (target && (resolveTextarea()?.contains(target) || sourceRef.value?.contains(target))) {
+  if (target && (textareaRef.value?.contains(target) || sourceRef.value?.contains(target))) {
     return
   }
   event.stopPropagation()
@@ -392,6 +386,16 @@ function handleRootPointerDown(event: PointerEvent) {
     return
   }
   const index = findBlockIndex(target)
+  // Shift + 点另一块：跨块选择在逐块模式下做不到，直接切到整卡源码并选中跨块区间
+  if (event.shiftKey && index >= 0 && editingIndex.value >= 0 && index !== editingIndex.value) {
+    const element = textareaRef.value
+    const caret = element ? element.selectionStart : draft.value.length
+    const fromIndex = editingIndex.value
+    event.stopPropagation()
+    pendingInnerPointer = false
+    enterSourceMode({ range: { fromIndex, caret, toIndex: index } })
+    return
+  }
   // 真实鼠标点块时，mousedown 的默认聚焦会让 textarea 失焦并触发重渲染，
   // 随后的 click 目标可能已被替换；这里只记下目标块，在 blur 里完成切换。
   pendingBlockIndex = index
@@ -411,7 +415,7 @@ function selectAll() {
   if (localBlocks.value.length === 0) {
     startEdit(0)
     void nextTick(() => {
-      resolveTextarea()?.select()
+      textareaRef.value?.select()
     })
     return
   }
@@ -512,6 +516,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
           v-model="draft"
           class="canvas-markdown-editor__textarea"
           @blur="handleTextareaBlur(index)"
+          @paste="handlePaste"
           @input="autoSizeTextarea(($event.target as HTMLTextAreaElement))"
           @keydown="handleKeydown"
         />
