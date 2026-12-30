@@ -1,9 +1,11 @@
 import { rewriteCanvasReferences } from "@/canvas/canvas-embed-references"
 import { createEmptyCanvasDocument } from "@/canvas/document"
+import { getElectronShell } from "@/canvas/electron-shell"
+import { resolveExplorerTarget } from "@/canvas/explorer-target"
+import { resolveWorkspaceDirectory } from "@/canvas/workspace-directory"
 import type { CanvasPluginBridge } from "@/canvas/use-canvas-editor-shared"
 import type { CanvasPluginSettings } from "@/canvas/plugin-data"
 
-import { fetchSyncPost } from "siyuan"
 import {
   computed,
   ref,
@@ -301,28 +303,39 @@ export function createCanvasEditorWorkspaceTree(deps: WorkspaceTreeDependencies)
     await refreshWorkspaceDocuments()
   }
 
-  async function openInExplorer(filePath: string) {
+  async function openInExplorer(filePath: string, kind?: 'file' | 'folder') {
     try {
-      const resp = await fetchSyncPost("/api/system/getConf", {})
-      const workspaceDir = resp?.data?.conf?.system?.workspaceDir
+      const workspaceDir = await resolveWorkspaceDirectory()
       if (!workspaceDir) {
         deps.showMessage(labels.unableToGetWorkspacePathMessage, 4000, "error")
         return
       }
 
-      const dirToOpen = filePath.includes('/')
-        ? filePath.substring(0, filePath.lastIndexOf('/'))
-        : filePath
-      const absolutePath = `${workspaceDir.replace(/[/\\]+$/, '')}/${dirToOpen.replace(/^[/\\]+/, '')}`.replace(/\//g, '\\')
-
-      const remote = (window as any).require?.("@electron/remote")
-      const electronShell = remote?.require?.("electron")?.shell
-      if (electronShell?.openPath) {
-        const result = await electronShell.openPath(absolutePath)
-        if (result) deps.showMessage(result, 4000, "error")
-      } else {
-        deps.showMessage(labels.notAvailableInBrowserMessage, 4000, "error")
+      const target = resolveExplorerTarget(workspaceDir, filePath, { isFolder: kind === 'folder' ? true : kind === 'file' ? false : undefined })
+      if (!target) {
+        deps.showMessage(labels.unableToGetWorkspacePathMessage, 4000, "error")
+        return
       }
+
+      const electronShell = getElectronShell()
+      if (!electronShell) {
+        deps.showMessage(labels.notAvailableInBrowserMessage, 4000, "error")
+        return
+      }
+
+      // showItemInFolder 会在文件管理器中定位并选中目标，比只打开目录更符合「打开所在目录」的预期
+      if (typeof electronShell.showItemInFolder === 'function') {
+        electronShell.showItemInFolder(target.itemPath)
+        return
+      }
+
+      if (typeof electronShell.openPath === 'function') {
+        const result = await electronShell.openPath(target.directoryPath)
+        if (result) deps.showMessage(result, 4000, "error")
+        return
+      }
+
+      deps.showMessage(labels.notAvailableInBrowserMessage, 4000, "error")
     } catch {
       deps.showMessage(labels.unableToOpenFolderMessage, 4000, "error")
     }

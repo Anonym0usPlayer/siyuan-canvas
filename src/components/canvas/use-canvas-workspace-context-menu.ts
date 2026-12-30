@@ -63,7 +63,10 @@ export function useCanvasWorkspaceContextMenu(options: CanvasWorkspaceContextMen
 
   function contextMenuOpenInExplorer() {
     closeContextMenu()
-    options.editor.openInExplorer(contextMenuPath.value)
+    options.editor.openInExplorer(
+      contextMenuPath.value,
+      contextMenuType.value === 'folder' ? 'folder' : 'file',
+    )
   }
 
   function contextMenuNewSubfolder() {
