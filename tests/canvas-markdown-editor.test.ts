@@ -295,10 +295,10 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
-  it("点「整卡编辑」切到源码模式且不退出编辑", async () => {
+  it("按 Ctrl+E 切到源码模式且不退出编辑", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
     await nextTick()
     expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
     expect((wrapper.find(".canvas-markdown-editor__source").element as HTMLTextAreaElement).value).toBe("甲\n\n乙")
@@ -306,13 +306,13 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
-  it("点「分块编辑」回到原来那块继续编辑", async () => {
+  it("源码模式按 Ctrl+E 回到原来那块继续编辑", async () => {
     const wrapper = await mountEditor("甲\n\n乙\n\n丙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
     await nextTick()
     expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await wrapper.find(".canvas-markdown-editor__source").trigger("keydown", { key: "e", ctrlKey: true })
     await nextTick()
     await nextTick()
     const textarea = wrapper.find("textarea")
@@ -325,7 +325,7 @@ describe("CanvasMarkdownEditor", () => {
   it("源码模式下点卡片空白不会退出编辑", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
     await nextTick()
     await wrapper.find('[data-testid="canvas-markdown-editor"]').trigger("pointerdown")
     await nextTick()
@@ -456,10 +456,10 @@ describe("CanvasMarkdownEditor", () => {
 })
 
 describe("CanvasMarkdownEditor 整卡编辑", () => {
-  it("点“整卡编辑”后变成一份完整 Markdown 源码", async () => {
+  it("按 Ctrl+E 后变成一份完整 Markdown 源码", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
 
     const source = wrapper.find(".canvas-markdown-editor__source")
     expect(source.exists()).toBe(true)
@@ -471,7 +471,7 @@ describe("CanvasMarkdownEditor 整卡编辑", () => {
   it("整卡编辑后失焦提交整份内容", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
 
     const source = wrapper.find(".canvas-markdown-editor__source")
     await source.setValue("甲改\n\n乙改\n\n丙")
@@ -496,7 +496,7 @@ describe("CanvasMarkdownEditor 整卡编辑", () => {
   it("整卡编辑下 Escape 回到分块且舍弃改动", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    await wrapper.find(".canvas-markdown-editor__mode").trigger("click")
+    await wrapper.find("textarea").trigger("keydown", { key: "e", ctrlKey: true })
     const source = wrapper.find(".canvas-markdown-editor__source")
     await source.setValue("改坏了")
     await source.trigger("keydown", { key: "Escape" })

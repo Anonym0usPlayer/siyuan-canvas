@@ -323,15 +323,6 @@ function commitSource() {
   emitValue(localBlocks.value)
 }
 
-function exitSourceMode() {
-  commitSource()
-  switchingMode = true
-  mode.value = "blocks"
-  void nextTick(() => {
-    switchingMode = false
-  })
-}
-
 /** 点「分块编辑」：先提交源码，再回到刚才编辑的那个块继续写。 */
 function switchToBlocks() {
   if (mode.value !== "source") {
@@ -383,7 +374,7 @@ function handleSourceKeydown(event: KeyboardEvent) {
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e") {
     event.preventDefault()
-    exitSourceMode()
+    switchToBlocks()
   }
 }
 
@@ -495,7 +486,7 @@ function handleRootClick(event: MouseEvent) {
     return
   }
   const target = event.target as HTMLElement | null
-  if (!target || target.closest("[data-block-index]") || target.closest(".canvas-markdown-editor__mode")) {
+  if (!target || target.closest("[data-block-index]")) {
     return
   }
   if ((window.getSelection()?.toString() ?? "").trim() !== "") {
@@ -795,7 +786,7 @@ function finish() {
   emit("finish")
 }
 
-defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourceMode, switchToBlocks })
+defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToBlocks })
 </script>
 
 <template>
@@ -806,29 +797,6 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
     @pointerdown="handleRootPointerDown"
     @click="handleRootClick"
   >
-    <button
-      v-if="mode === 'blocks' && editingIndex >= 0"
-      class="canvas-markdown-editor__mode"
-      type="button"
-      tabindex="-1"
-      title="整卡编辑（Ctrl/Cmd+E）"
-      @pointerdown.stop.prevent="enterSourceMode()"
-      @click.stop="enterSourceMode()"
-    >
-      整卡编辑
-    </button>
-    <button
-      v-else-if="mode === 'source'"
-      class="canvas-markdown-editor__mode"
-      type="button"
-      tabindex="-1"
-      title="回到分块编辑（Ctrl/Cmd+E）"
-      @pointerdown.stop.prevent="switchToBlocks()"
-      @click.stop="switchToBlocks()"
-    >
-      分块编辑
-    </button>
-
     <textarea
       v-if="mode === 'source'"
       ref="sourceRef"
@@ -1060,27 +1028,6 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 
 /* 编辑态右上角的小切换按钮，平时不出现 */
 /* 整卡/分区切换放在卡片右下角 */
-.canvas-markdown-editor__mode {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  padding: 1px 6px;
-  border: 1px solid var(--b3-border-color);
-  border-radius: 4px;
-  background: var(--b3-theme-background);
-  color: var(--b3-theme-on-surface-variant, var(--canvas-text));
-  font-size: 11px;
-  line-height: 1.6;
-  cursor: pointer;
-  opacity: 0.75;
-}
-
-.canvas-markdown-editor__mode:hover {
-  opacity: 1;
-  color: var(--b3-theme-primary);
-}
-
 .canvas-markdown-editor__empty {
   width: 100%;
   min-height: 2.4em;
