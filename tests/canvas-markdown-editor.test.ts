@@ -302,6 +302,45 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("点「整卡编辑」切到源码模式且不退出编辑", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await nextTick()
+    expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
+    expect((wrapper.find(".canvas-markdown-editor__source").element as HTMLTextAreaElement).value).toBe("甲\n\n乙")
+    expect(wrapper.emitted("finish")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("点「分块编辑」回到原来那块继续编辑", async () => {
+    const wrapper = await mountEditor("甲\n\n乙\n\n丙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await nextTick()
+    expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await nextTick()
+    await nextTick()
+    const textarea = wrapper.find("textarea")
+    expect(textarea.exists()).toBe(true)
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("乙")
+    expect(wrapper.emitted("finish")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("源码模式下点卡片空白不会退出编辑", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.find(".canvas-markdown-editor__mode").trigger("pointerdown")
+    await nextTick()
+    await wrapper.find('[data-testid="canvas-markdown-editor"]').trigger("pointerdown")
+    await nextTick()
+    expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(true)
+    expect(wrapper.emitted("finish")).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")

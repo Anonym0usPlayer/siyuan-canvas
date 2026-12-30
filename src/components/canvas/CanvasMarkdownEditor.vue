@@ -31,6 +31,8 @@ let pendingBlockIndex = -1
 // 本次编辑会话开始时的块快照：Esc 放弃时整体还原（包括中途拆/合并过的块）
 let sessionSnapshot: string[] | null = null
 let lastFinishAt = 0
+// 从整卡切回分块时回到原来那块，而不是让用户重新点一次
+let lastEditingIndex = 0
 const HINT_STORAGE_KEY = "siyuan-canvas-block-editor-hint-seen"
 const hintDismissed = ref(false)
 try {
@@ -171,6 +173,7 @@ function startEdit(index: number, caret?: "start" | "end") {
     commitBlock()
   }
   editingIndex.value = index
+  lastEditingIndex = index
   draft.value = localBlocks.value[index] ?? ""
   pendingInnerPointer = false
   pendingBlockIndex = -1
@@ -282,6 +285,24 @@ function exitSourceMode() {
   mode.value = "blocks"
   void nextTick(() => {
     switchingMode = false
+  })
+}
+
+/** 点「分块编辑」：先提交源码，再回到刚才编辑的那个块继续写。 */
+function switchToBlocks() {
+  if (mode.value !== "source") {
+    return
+  }
+  switchingMode = true
+  commitSource()
+  mode.value = "blocks"
+  const index = Math.min(Math.max(lastEditingIndex, 0), Math.max(localBlocks.value.length - 1, 0))
+  void nextTick(() => {
+    switchingMode = false
+    if (localBlocks.value.length === 0) {
+      return
+    }
+    startEdit(index, "end")
   })
 }
 
@@ -641,7 +662,10 @@ function handleRootPointerDown(event: PointerEvent) {
   }
   event.stopPropagation()
   if (mode.value !== "blocks") {
+    // 源码模式下点卡片空白：保持源码模式继续编辑，避免 textarea 失焦把整个编辑器关掉
+    event.preventDefault()
     pendingInnerPointer = true
+    void nextTick(() => sourceRef.value?.focus())
     return
   }
   const index = findBlockIndex(target)
@@ -697,7 +721,7 @@ function finish() {
   emit("finish")
 }
 
-defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourceMode })
+defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourceMode, switchToBlocks })
 </script>
 
 <template>
@@ -714,7 +738,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
       type="button"
       tabindex="-1"
       title="整卡编辑（Ctrl/Cmd+E）"
-      @pointerdown.stop
+      @pointerdown.stop.prevent="enterSourceMode()"
       @click.stop="enterSourceMode()"
     >
       整卡编辑
@@ -725,8 +749,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
       type="button"
       tabindex="-1"
       title="回到分块编辑（Ctrl/Cmd+E）"
-      @pointerdown.stop
-      @click.stop="exitSourceMode()"
+      @pointerdown.stop.prevent="switchToBlocks()"
+      @click.stop="switchToBlocks()"
     >
       分块编辑
     </button>
