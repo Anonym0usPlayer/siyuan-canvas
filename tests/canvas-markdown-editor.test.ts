@@ -1,0 +1,78 @@
+/* @vitest-environment jsdom */
+
+import { mount } from "@vue/test-utils"
+import { describe, expect, it } from "vitest"
+import { nextTick } from "vue"
+
+import CanvasMarkdownEditor from "@/components/canvas/CanvasMarkdownEditor.vue"
+
+function renderBlock(markdown: string): string {
+  return `<p>${markdown}</p>`
+}
+
+async function mountEditor(markdown: string) {
+  const wrapper = mount(CanvasMarkdownEditor, {
+    attachTo: document.body,
+    props: {
+      modelValue: markdown,
+      render: renderBlock,
+    },
+  })
+  await nextTick()
+  return wrapper
+}
+
+describe("CanvasMarkdownEditor", () => {
+  it("按块渲染 Markdown", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    const blocks = wrapper.findAll('[data-testid="canvas-markdown-block"]')
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].text()).toContain("甲")
+    wrapper.unmount()
+  })
+
+  it("点击块进入源码编辑，失焦提交并回写 Markdown", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    expect(textarea.exists()).toBe(true)
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("甲")
+
+    await textarea.setValue("甲改")
+    await textarea.trigger("blur")
+
+    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual(["甲改\n\n乙"])
+    wrapper.unmount()
+  })
+
+  it("Escape 放弃修改且不发事件", async () => {
+    const wrapper = await mountEditor("甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    await wrapper.find("textarea").setValue("改了")
+    await wrapper.find("textarea").trigger("keydown", { key: "Escape" })
+
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("Enter 拆出新块", async () => {
+    const wrapper = await mountEditor("甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    await textarea.setValue("甲")
+    await textarea.trigger("keydown", { key: "Enter" })
+
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
+    expect(wrapper.findAll("textarea")).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("空文档显示占位并可开始输入", async () => {
+    const wrapper = await mountEditor("")
+    const empty = wrapper.find(".canvas-markdown-editor__empty")
+    expect(empty.exists()).toBe(true)
+    await empty.trigger("click")
+    expect(wrapper.find("textarea").exists()).toBe(true)
+    wrapper.unmount()
+  })
+})

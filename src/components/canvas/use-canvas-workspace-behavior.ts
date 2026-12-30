@@ -11,6 +11,12 @@ import {
 import { getNodeSelectionColorValue } from "@/components/canvas/canvas-workspace-display"
 import { isWebUrl } from "@/canvas/url-detection"
 
+/** 文本节点的块编辑器组件对外暴露的方法 */
+interface CanvasMarkdownEditorHandle {
+  focus: () => void
+  selectAll: () => void
+}
+
 interface CanvasWorkspaceEditor {
   activateNode: (node: CanvasNode) => void
   closeEdgePopover: () => void
@@ -56,7 +62,8 @@ export function useCanvasWorkspaceBehavior(
   const editingMarkdown = ref("")
   const editingNodeId = ref("")
   const editingOriginalText = ref("")
-  const editingTextareaRef = ref<HTMLTextAreaElement>()
+  // 文本节点改用块编辑器组件，链接与群组标签仍是原生 textarea，这里两种都接受
+  const editingTextareaRef = ref<HTMLTextAreaElement | CanvasMarkdownEditorHandle>()
   const canvasShellRef = ref<HTMLElement>()
   const edgeToolbarRef = ref<HTMLElement>()
   const selectionToolbarRef = ref<HTMLElement>()
@@ -85,8 +92,16 @@ export function useCanvasWorkspaceBehavior(
       : null
   })
 
-  function setEditingTextareaRef(value: Element | null) {
-    editingTextareaRef.value = value instanceof HTMLTextAreaElement ? value : undefined
+  function setEditingTextareaRef(value: unknown) {
+    if (value instanceof HTMLTextAreaElement) {
+      editingTextareaRef.value = value
+      return
+    }
+    if (value && typeof (value as CanvasMarkdownEditorHandle).focus === "function") {
+      editingTextareaRef.value = value as CanvasMarkdownEditorHandle
+      return
+    }
+    editingTextareaRef.value = undefined
   }
 
   function syncSelectionToolbarThemeMode() {
@@ -217,11 +232,23 @@ export function useCanvasWorkspaceBehavior(
     editingMarkdown.value = initialText
     editingOriginalText.value = initialText
     void nextTick(() => {
-      editingTextareaRef.value?.focus()
+      const target = editingTextareaRef.value
+      if (!target) {
+        return
+      }
+      if (target instanceof HTMLTextAreaElement) {
+        target.focus()
+        if (initialText === "New note") {
+          target.select()
+        } else {
+          target.setSelectionRange(editingMarkdown.value.length, editingMarkdown.value.length)
+        }
+        return
+      }
       if (initialText === "New note") {
-        editingTextareaRef.value?.select()
+        target.selectAll()
       } else {
-        editingTextareaRef.value?.setSelectionRange(editingMarkdown.value.length, editingMarkdown.value.length)
+        target.focus()
       }
     })
   }
