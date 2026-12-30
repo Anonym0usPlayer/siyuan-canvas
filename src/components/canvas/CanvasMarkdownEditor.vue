@@ -585,6 +585,45 @@ function navigateAcrossBlocks(event: KeyboardEvent): boolean {
   return true
 }
 
+/** Tab / Shift+Tab：列表项按 2 个空格增减缩进，代码块内插入两个空格，其余情况只吃掉按键避免焦点跳走。 */
+function adjustIndentation(event: KeyboardEvent) {
+  const element = event.target as HTMLTextAreaElement
+  const value = element.value
+  const caret = element.selectionStart ?? 0
+
+  if (editingCodeBlock.value) {
+    if (event.shiftKey) {
+      return
+    }
+    draft.value = `${value.slice(0, caret)}  ${value.slice(caret)}`
+    focusTextarea(caret + 2)
+    return
+  }
+
+  const lineStart = value.lastIndexOf("\n", Math.max(caret - 1, 0)) + 1
+  const breakAt = value.indexOf("\n", caret)
+  const lineEnd = breakAt === -1 ? value.length : breakAt
+  const line = value.slice(lineStart, lineEnd)
+  const match = /^(\s*)(?:[-+*]|\d+[.)])(?:\s+|$)/.exec(line)
+  if (!match) {
+    return
+  }
+
+  const indent = match[1].length
+  if (event.shiftKey) {
+    if (indent === 0) {
+      return
+    }
+    const remove = Math.min(2, indent)
+    draft.value = value.slice(0, lineStart) + value.slice(lineStart + remove)
+    focusTextarea(Math.max(lineStart, caret - remove))
+    return
+  }
+
+  draft.value = `${value.slice(0, lineStart)}  ${value.slice(lineStart)}`
+  focusTextarea(caret + 2)
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (isImePending(event)) {
     return
@@ -628,6 +667,12 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault()
     insertBlockAfterCurrent()
+    return
+  }
+
+  if (event.key === "Tab") {
+    event.preventDefault()
+    adjustIndentation(event)
     return
   }
 
@@ -970,9 +1015,11 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 }
 
 /* 渲染态每个 li 之间还有 4px 间距，编辑态把这段间距折进行高，块高才一致 */
+/* 悬挂缩进：列表标记落在渲染态项目符号的位置，正文回到 22px 文字列，避免看起来像多缩进一级 */
 .canvas-markdown-editor .canvas-markdown-editor__textarea--list,
 .canvas-markdown-editor .canvas-markdown-editor__textarea--ordered {
   padding-left: 22px;
+  text-indent: -1em;
   line-height: 1.886;
 }
 

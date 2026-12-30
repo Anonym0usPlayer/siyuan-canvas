@@ -334,6 +334,59 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("Tab 给列表项加两个空格缩进", async () => {
+    const wrapper = await mountEditor("- 甲\n- 乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    const el = textarea.element as HTMLTextAreaElement
+    el.setSelectionRange(2, 2)
+    await textarea.trigger("keydown", { key: "Tab" })
+    await nextTick()
+    await nextTick()
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("  - 甲\n- 乙")
+    expect(next.selectionStart).toBe(4)
+    wrapper.unmount()
+  })
+
+  it("Shift+Tab 把嵌套列表项退回一级", async () => {
+    const wrapper = await mountEditor("  - 甲\n- 乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(4, 4)
+    await textarea.trigger("keydown", { key: "Tab", shiftKey: true })
+    await nextTick()
+    await nextTick()
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("- 甲\n- 乙")
+    expect(next.selectionStart).toBe(2)
+    wrapper.unmount()
+  })
+
+  it("Tab 在普通段落里不改内容，也不让焦点跳走", async () => {
+    const wrapper = await mountEditor("甲段\n\n乙段")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+    textarea.element.dispatchEvent(event)
+    await nextTick()
+    expect(event.defaultPrevented).toBe(true)
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲段")
+    wrapper.unmount()
+  })
+
+  it("Tab 在代码块内插入两个空格", async () => {
+    const wrapper = await mountEditor("```\ncode\n```")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(0, 0)
+    await textarea.trigger("keydown", { key: "Tab" })
+    await nextTick()
+    await nextTick()
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("  code")
+    wrapper.unmount()
+  })
+
   it("块首退格把两块合并成一块", async () => {
     const wrapper = await mountEditor("甲段\n\n乙段")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
