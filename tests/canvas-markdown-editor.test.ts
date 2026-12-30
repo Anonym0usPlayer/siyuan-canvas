@@ -45,6 +45,29 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("块间切换：点另一块后 blur 直接切过去", async () => {
+    const wrapper = await mountEditor("甲\n\n乙\n\n丙")
+    const blocks = wrapper.findAll('[data-testid="canvas-markdown-block"]')
+    await blocks[0].trigger("click")
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲")
+
+    await blocks[1].trigger("pointerdown")
+    await wrapper.find("textarea").trigger("blur")
+    expect(wrapper.findAll("textarea")).toHaveLength(1)
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("乙")
+    expect(wrapper.emitted("finish")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("点内边距退出编辑并交回父级", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    await wrapper.trigger("pointerdown")
+    await wrapper.find("textarea").trigger("blur")
+    expect(wrapper.emitted("finish")).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")

@@ -27,6 +27,7 @@ const textareaRef = ref<HTMLTextAreaElement>()
 const rootRef = ref<HTMLElement>()
 // 点到组件内另一块时会先触发 textarea 失焦再触发 click，用它区分"切块"和"离开编辑器"
 let pendingInnerPointer = false
+let pendingBlockIndex = -1
 // 整卡/分块互相切换时是程序性失焦，不应提交并退出编辑
 let switchingMode = false
 // 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
@@ -273,20 +274,49 @@ function handleTextareaBlur(index: number) {
     return
   }
   const switchingBlock = pendingInnerPointer
+  const nextIndex = pendingBlockIndex
   pendingInnerPointer = false
+  pendingBlockIndex = -1
   commitBlock()
   if (!switchingBlock) {
     emit("finish")
+    return
   }
+  // blur 里直接切到 pointerdown 记下的目标块：此时重渲染已完成，不依赖 click 事件
+  if (nextIndex >= 0 && nextIndex !== editingIndex.value) {
+    startEdit(nextIndex)
+  }
+}
+
+/** 从事件目标向上找到被点中的块索引，找不到返回 -1。 */
+function findBlockIndex(target: Node | null): number {
+  if (!(target instanceof HTMLElement)) {
+    return -1
+  }
+  const block = target.closest<HTMLElement>("[data-block-index]")
+  if (!block) {
+    return -1
+  }
+  const index = Number(block.dataset.blockIndex)
+  return Number.isInteger(index) && index >= 0 ? index : -1
 }
 
 function handleRootPointerDown(event: PointerEvent) {
   const target = event.target as Node | null
-  if (target && textareaRef.value?.contains(target)) {
+  if (target && (textareaRef.value?.contains(target) || sourceRef.value?.contains(target))) {
     return
   }
-  pendingInnerPointer = true
   event.stopPropagation()
+  if (mode.value !== "blocks") {
+    pendingInnerPointer = true
+    return
+  }
+  const index = findBlockIndex(target)
+  // 真实鼠标点块时，mousedown 的默认聚焦会让 textarea 失焦并触发重渲染，
+  // 随后的 click 目标可能已被替换；这里只记下目标块，在 blur 里完成切换。
+  pendingBlockIndex = index
+  pendingInnerPointer = index >= 0
+  // 点内边距或块与块之间的空隙时 pendingBlockIndex 为 -1，blur 时交回父级退出
 }
 
 function focus() {
@@ -393,7 +423,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         class="canvas-markdown-editor__block"
         :class="{ 'canvas-markdown-editor__block--editing': editingIndex === index }"
         data-testid="canvas-markdown-block"
-        tabindex="-1"
+        :data-block-index="index"
         @click="startEdit(index)"
       >
         <textarea
