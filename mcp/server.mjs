@@ -26,11 +26,15 @@ export const GROUP_PADDING = 16
 export const GROUP_HEADER_GAP = 16
 export const NODE_MIN_WIDTH = 140
 export const NODE_MAX_WIDTH = 320
+// 文字特别多时先放宽卡片，避免高度触顶后出现滚动条
+export const NODE_WIDE_MAX_WIDTH = 480
 export const NODE_MIN_HEIGHT = 52
-export const NODE_MAX_HEIGHT = 360
-export const LINE_HEIGHT = 22
+export const NODE_MAX_HEIGHT = 640
+// 编辑器实测：.canvas-node__body 内边距 14px、14px 字号 line-height 1.6 = 22.4px
+export const LINE_HEIGHT = 23
+export const HEIGHT_SLACK = 6
 export const NODE_PADDING_X = 32
-export const NODE_PADDING_Y = 32
+export const NODE_PADDING_Y = 28
 export const SIDES = ["top", "right", "bottom", "left"]
 export const COLOR_KEYS = ["1", "2", "3", "4", "5", "6"]
 
@@ -107,19 +111,42 @@ function textOf(node) {
   return typeof node?.text === "string" ? node.text : ""
 }
 
-// 全角/CJK 字符按 14px 估算，半角按 7.2px 估算，用于按内容推导卡片尺寸
+// 14px 字号下的实测字宽（编辑器内量取）：CJK 14、大写 9.6、小写 7.5、数字 8.1、空格 4.7
 const WIDE_CHAR_RE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u3000-\u303f]/
+const UPPER_CHAR_RE = /[A-Z]/
+const DIGIT_CHAR_RE = /[0-9]/
+const SPACE_CHAR_RE = /[\s]/
+// CJK 字宽稳定；含空格的西文断行只发生在词边界，需更多余量，否则会少算一行
+const CJK_WIDTH_SAFETY = 1.04
+const LATIN_WIDTH_SAFETY = 1.12
 
 function charWidth(char) {
-  return WIDE_CHAR_RE.test(char) ? 14 : 7.2
+  if (WIDE_CHAR_RE.test(char)) {
+    return 14
+  }
+  if (SPACE_CHAR_RE.test(char)) {
+    return 4.7
+  }
+  if (UPPER_CHAR_RE.test(char)) {
+    return 9.6
+  }
+  if (DIGIT_CHAR_RE.test(char)) {
+    return 8.1
+  }
+  return 7.5
 }
 
 function measureLine(line) {
+  const text = String(line ?? "")
   let width = 0
-  for (const char of String(line ?? "")) {
+  let allWide = text.length > 0
+  for (const char of text) {
+    if (!WIDE_CHAR_RE.test(char)) {
+      allWide = false
+    }
     width += charWidth(char)
   }
-  return width
+  return width * (allWide ? CJK_WIDTH_SAFETY : LATIN_WIDTH_SAFETY)
 }
 
 /** 去掉 Markdown 强调标记后再量文本宽度 */
@@ -141,10 +168,10 @@ function wrappedLineCount(text, width) {
   }, 0)
 }
 
-/** 按最终宽度折行后的行数计算高度，一行文本约 54px */
+/** 按最终宽度折行后的行数计算高度；留 6px 余量，避免最后一行被 overflow 裁掉 */
 export function estimateNodeHeight(text, width = CARD_WIDTH) {
   const lines = Math.max(1, wrappedLineCount(text, width))
-  const height = NODE_PADDING_Y + lines * LINE_HEIGHT
+  const height = NODE_PADDING_Y + lines * LINE_HEIGHT + HEIGHT_SLACK
   return Math.min(NODE_MAX_HEIGHT, Math.max(NODE_MIN_HEIGHT, Math.round(height)))
 }
 
@@ -364,8 +391,13 @@ export function buildCanvasFromOutline(outline = {}) {
     if (uniformMode) {
       return { width: uniformWidth, height: uniformHeight }
     }
-    const width = estimateNodeWidth(text)
-    return { width, height: estimateNodeHeight(text, width) }
+    let width = estimateNodeWidth(text)
+    let height = estimateNodeHeight(text, width)
+    if (height >= NODE_MAX_HEIGHT) {
+      width = NODE_WIDE_MAX_WIDTH
+      height = estimateNodeHeight(text, width)
+    }
+    return { width, height }
   }
 
   const sectionHeaders = new Map()

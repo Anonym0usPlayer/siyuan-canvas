@@ -115,8 +115,10 @@ describe("canvas mcp 大纲生成与排布", () => {
     const longWidth = estimateNodeWidth("这是一段明显更长的说明文字，用来验证卡片会变宽")
     expect(shortWidth).toBe(140)
     expect(longWidth).toBeGreaterThan(shortWidth)
-    expect(estimateNodeHeight("一行", 200)).toBe(54)
-    expect(estimateNodeHeight("很长的文本".repeat(20), 160)).toBeGreaterThan(54)
+    expect(estimateNodeHeight("一行", 200)).toBe(57)
+    expect(estimateNodeHeight("很长的文本".repeat(20), 160)).toBeGreaterThan(57)
+    // 多行高度要把 22.4px 行高与 6px 余量算进去，避免最后一行被裁掉
+    expect(estimateNodeHeight("这是一段会在 160 宽卡片里折成多行的说明文字", 160)).toBeGreaterThan(100)
   })
 
   it("排布后分组包住成员且卡片互不重叠", () => {
