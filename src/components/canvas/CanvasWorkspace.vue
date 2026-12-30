@@ -1203,20 +1203,6 @@
             />
           </button>
           <button
-            v-if="editor.canRefreshSelectedSiyuanNode"
-            class="selection-toolbar__button"
-            data-testid="selection-toolbar-refresh"
-            :aria-label="SELECTION_TOOLBAR_TOOLTIPS.refresh"
-            :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.refresh"
-            type="button"
-            @click.stop="editor.refreshSelectedSiyuanNode"
-          >
-            <CanvasIcon
-              class="selection-toolbar__icon"
-              name="refresh"
-            />
-          </button>
-          <button
             v-if="isAiSearchButtonVisible"
             class="selection-toolbar__button"
             :class="{ 'selection-toolbar__button--loading': isAiSearching }"
@@ -1236,20 +1222,6 @@
               v-else
               class="selection-toolbar__icon"
               name="loading-spinner"
-            />
-          </button>
-          <button
-            v-if="editor.canDecomposeSelectedDocument"
-            class="selection-toolbar__button"
-            data-testid="selection-toolbar-decompose"
-            :aria-label="SELECTION_TOOLBAR_TOOLTIPS.decompose"
-            :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.decompose"
-            type="button"
-            @click.stop="editor.decomposeSelectedDocument"
-          >
-            <CanvasIcon
-              class="selection-toolbar__icon"
-              name="decompose"
             />
           </button>
           <button
@@ -1282,20 +1254,6 @@
             />
           </button>
           <button
-            v-if="editor.canConvertSelectionToText && editor.selectedNodeCount === 1"
-            class="selection-toolbar__button"
-            data-testid="selection-toolbar-convert-to-text"
-            :aria-label="SELECTION_TOOLBAR_TOOLTIPS.convertToText"
-            :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.convertToText"
-            type="button"
-            @click.stop="editor.convertSelectionToText"
-          >
-            <CanvasIcon
-              class="selection-toolbar__icon"
-              name="convert-to-text"
-            />
-          </button>
-          <button
             v-if="editor.selectedNodeCount === 1 && editor.selectedNode"
             class="selection-toolbar__button"
             data-testid="selection-toolbar-edit"
@@ -1307,34 +1265,6 @@
             <CanvasIcon
               class="selection-toolbar__icon"
               name="edit"
-            />
-          </button>
-          <button
-            v-if="editor.canRelayoutConnectedNodes"
-            class="selection-toolbar__button"
-            data-testid="selection-toolbar-relayout"
-            :aria-label="SELECTION_TOOLBAR_TOOLTIPS.relayout"
-            :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.relayout"
-            type="button"
-            @click.stop="editor.relayoutConnectedNodes"
-          >
-            <CanvasIcon
-              class="selection-toolbar__icon"
-              name="relayout"
-            />
-          </button>
-          <button
-            v-if="editor.state.selectedNodeIds.length === 1 && editor.state.document.nodes.find(n => n.id === editor.state.selectedNodeIds[0])?.type === 'group'"
-            class="selection-toolbar__button"
-            data-testid="selection-toolbar-toggle-group-collapse"
-            :aria-label="editor.state.document.nodes.find(n => n.id === editor.state.selectedNodeIds[0])?.collapsed ? '展开群组' : '折叠群组'"
-            :data-tooltip="editor.state.document.nodes.find(n => n.id === editor.state.selectedNodeIds[0])?.collapsed ? '展开群组' : '折叠群组'"
-            type="button"
-            @click.stop="editor.toggleGroupCollapse(editor.state.selectedNodeIds[0])"
-          >
-            <CanvasIcon
-              class="selection-toolbar__icon"
-              :name="editor.state.document.nodes.find(n => n.id === editor.state.selectedNodeIds[0])?.collapsed ? 'unfold' : 'fold'"
             />
           </button>
           <template v-else-if="editor.selectedNodeCount > 1">
@@ -1350,33 +1280,6 @@
               <CanvasIcon
                 class="selection-toolbar__icon"
                 name="convert"
-              />
-            </button>
-            <button
-              v-if="editor.canConvertSelectionToText"
-              class="selection-toolbar__button"
-              data-testid="selection-toolbar-convert-to-text"
-              :aria-label="SELECTION_TOOLBAR_TOOLTIPS.convertToText"
-              :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.convertToText"
-              type="button"
-              @click.stop="editor.convertSelectionToText"
-            >
-              <CanvasIcon
-                class="selection-toolbar__icon"
-                name="convert-to-text"
-              />
-            </button>
-            <button
-              class="selection-toolbar__button"
-              data-testid="selection-toolbar-create-group"
-              :aria-label="SELECTION_TOOLBAR_TOOLTIPS.createGroup"
-              :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.createGroup"
-              type="button"
-              @click.stop="editor.createGroupFromSelection"
-            >
-              <CanvasIcon
-                class="selection-toolbar__icon"
-                name="group"
               />
             </button>
 
@@ -1423,6 +1326,136 @@
               </div>
             </div>
           </template>
+          <div class="selection-toolbar__menu">
+            <button
+              class="selection-toolbar__button"
+              :class="{ 'selection-toolbar__button--active': editor.selectionToolbarPopover === 'more' }"
+              :aria-label="SELECTION_TOOLBAR_TOOLTIPS.more"
+              :data-tooltip="SELECTION_TOOLBAR_TOOLTIPS.more"
+              :aria-haspopup="'menu'"
+              :aria-expanded="editor.selectionToolbarPopover === 'more'"
+              data-testid="selection-toolbar-more"
+              type="button"
+              @click.stop="editor.toggleSelectionPopover('more')"
+            >
+              <CanvasIcon
+                class="selection-toolbar__icon"
+                name="more"
+              />
+            </button>
+            <div
+              v-if="editor.selectionToolbarPopover === 'more'"
+              class="selection-toolbar__popover selection-toolbar__popover--more"
+              role="menu"
+              data-testid="selection-more-menu"
+              @click.stop
+              @pointerdown.stop
+            >
+              <button
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-duplicate"
+                type="button"
+                @click.stop="editor.duplicateSelection(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="copy"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.duplicate }}
+              </button>
+              <button
+                v-if="editor.canConvertSelectionToDocument"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-convert"
+                type="button"
+                @click.stop="editor.convertSelectionToDocument(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="convert"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.convert }}
+              </button>
+              <button
+                v-if="editor.canConvertSelectionToText"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-convert-to-text"
+                type="button"
+                @click.stop="editor.convertSelectionToText(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="convert-to-text"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.convertToText }}
+              </button>
+              <button
+                v-if="editor.selectedNodeCount > 1"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-create-group"
+                type="button"
+                @click.stop="editor.createGroupFromSelection(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="group"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.createGroup }}
+              </button>
+              <button
+                v-if="selectedSingleGroupNode"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-toggle-group-collapse"
+                type="button"
+                @click.stop="editor.toggleGroupCollapse(selectedSingleGroupNode.id); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  :name="selectedSingleGroupNode.collapsed ? 'unfold' : 'fold'"
+                />
+                {{ selectedSingleGroupNode.collapsed ? '展开群组' : '折叠群组' }}
+              </button>
+              <button
+                v-if="editor.canRefreshSelectedSiyuanNode"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-refresh"
+                type="button"
+                @click.stop="editor.refreshSelectedSiyuanNode(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="refresh"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.refresh }}
+              </button>
+              <button
+                v-if="editor.canRelayoutConnectedNodes"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-relayout"
+                type="button"
+                @click.stop="editor.relayoutConnectedNodes(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="relayout"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.relayout }}
+              </button>
+              <button
+                v-if="editor.canDecomposeSelectedDocument"
+                class="selection-toolbar__menu-button"
+                data-testid="selection-more-decompose"
+                type="button"
+                @click.stop="editor.decomposeSelectedDocument(); editor.closeSelectionPopover()"
+              >
+                <CanvasIcon
+                  class="selection-toolbar__menu-icon"
+                  name="decompose"
+                />
+                {{ SELECTION_TOOLBAR_TOOLTIPS.decompose }}
+              </button>
+            </div>
+          </div>
         </div>
 
         <div
@@ -2387,6 +2420,14 @@ function getSproutDocumentId(node: Extract<CanvasNode, { type: "file" }>) {
   const resolved = editor.getResolvedFileNode(node)
   return resolved.kind === "document" ? resolved.id : null
 }
+
+const selectedSingleGroupNode = computed(() => {
+  if (editor.selectedNodeCount !== 1) {
+    return undefined
+  }
+  const node = editor.selectedNode
+  return node && node.type === "group" ? node : undefined
+})
 
 const canSprout = computed(() => {
   if (editor.selectedNodeCount !== 1) {

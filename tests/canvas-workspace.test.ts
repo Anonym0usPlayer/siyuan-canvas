@@ -2029,6 +2029,9 @@ describe("CanvasWorkspace", () => {
     expect(toolbar.attributes("style")).toContain("top: 88px;")
     expect(wrapper.find("[data-testid='selection-toolbar-edit']").exists()).toBe(true)
     expect(wrapper.find("[data-testid='selection-toolbar-create-group']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='selection-toolbar-more']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='selection-toolbar-more']").attributes("data-tooltip")).toBe("更多")
+    expect(wrapper.find("[data-testid='selection-toolbar-refresh']").exists()).toBe(false)
     expect(wrapper.find("[data-testid='selection-toolbar-delete']").attributes("data-tooltip")).toBe("删除")
     expect(wrapper.find("[data-testid='selection-toolbar-delete']").attributes("aria-label")).toBe("删除")
     expect(wrapper.find("[data-testid='selection-toolbar-delete'] .selection-toolbar__icon").exists()).toBe(true)
@@ -2069,6 +2072,7 @@ describe("CanvasWorkspace", () => {
     }))
     currentEditor.canRefreshSelectedSiyuanNode = true
     currentEditor.refreshSelectedSiyuanNode = vi.fn()
+    currentEditor.selectionToolbarPopover = "more"
 
     const wrapper = mount(CanvasWorkspace, {
       props: {
@@ -2078,14 +2082,48 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    expect(wrapper.find("[data-testid='selection-toolbar-refresh']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='selection-toolbar-refresh']").attributes("data-tooltip")).toBe("刷新")
+    expect(wrapper.find("[data-testid='selection-toolbar-refresh']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='selection-more-menu']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='selection-more-refresh']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='selection-more-refresh']").text()).toContain("刷新")
     expect(wrapper.find("[data-testid='selection-toolbar-ai-search']").exists()).toBe(false)
-    expect(wrapper.find("[data-testid='selection-toolbar-convert-to-text']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='selection-more-convert-to-text']").exists()).toBe(false)
 
-    await wrapper.find("[data-testid='selection-toolbar-refresh']").trigger("click")
+    await wrapper.find("[data-testid='selection-more-refresh']").trigger("click")
 
     expect(currentEditor.refreshSelectedSiyuanNode).toHaveBeenCalled()
+    expect(currentEditor.closeSelectionPopover).toHaveBeenCalled()
+  })
+
+  it("offers duplicate inside the more menu and closes it after running", async () => {
+    const node = createTextNode()
+    currentEditor = createEditorMock(node)
+    currentEditor.selectionToolbar = {
+      placement: "top",
+      visible: true,
+      x: 144,
+      y: 88,
+    }
+    currentEditor.selectionToolbarPopover = "more"
+    currentEditor.state.selectedNodeIds = [node.id]
+
+    const wrapper = mount(CanvasWorkspace, {
+      props: {
+        bootstrap: {},
+        plugin: {},
+        setTitle: vi.fn(),
+      },
+    })
+
+    const duplicate = wrapper.find("[data-testid='selection-more-duplicate']")
+    expect(duplicate.exists()).toBe(true)
+    expect(duplicate.text()).toContain("复制节点")
+    expect(duplicate.find(".selection-toolbar__menu-icon").exists()).toBe(true)
+
+    await duplicate.trigger("click")
+
+    expect(currentEditor.duplicateSelection).toHaveBeenCalledTimes(1)
+    expect(currentEditor.closeSelectionPopover).toHaveBeenCalled()
   })
 
   it("updates the floating toolbar theme class when the canvas theme mode changes", async () => {
@@ -2141,6 +2179,7 @@ describe("CanvasWorkspace", () => {
       y: 116,
     }
     currentEditor.selectionToolbarPopover = "layout"
+    currentEditor.canConvertSelectionToText = true
     currentEditor.state.selectedNodeIds = [firstNode.id, secondNode.id]
 
     const wrapper = mount(CanvasWorkspace, {
@@ -2151,10 +2190,10 @@ describe("CanvasWorkspace", () => {
       },
     })
 
-    expect(wrapper.find("[data-testid='selection-toolbar-create-group']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='selection-toolbar-create-group']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='selection-toolbar-more']").exists()).toBe(true)
     expect(wrapper.find("[data-testid='selection-toolbar-edit']").exists()).toBe(false)
     expect(wrapper.find("[data-testid='selection-toolbar-align']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='selection-toolbar-create-group']").attributes("data-tooltip")).toBe("创建分组")
     expect(wrapper.find("[data-testid='selection-toolbar-align']").attributes("data-tooltip")).toBe("对齐")
     expect(wrapper.find("[data-testid='selection-layout-menu']").exists()).toBe(true)
     expect(wrapper.find("[data-testid='selection-layout-action-left-align']").exists()).toBe(true)

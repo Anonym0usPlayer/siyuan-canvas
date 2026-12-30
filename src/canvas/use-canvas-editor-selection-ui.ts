@@ -48,7 +48,7 @@ export interface CanvasEditorSelectionUiOptions {
 }
 
 export function createCanvasEditorSelectionUi(options: CanvasEditorSelectionUiOptions) {
-  const selectionToolbarPopover = ref<"closed" | "color" | "layout" | "sprout">("closed")
+  const selectionToolbarPopover = ref<"closed" | "color" | "layout" | "more" | "sprout">("closed")
   const edgeToolbarPopover = ref<"closed" | "color" | "direction">("closed")
   const selectionToolbarSize = reactive({
     height: DEFAULT_SELECTION_TOOLBAR_SIZE.height,

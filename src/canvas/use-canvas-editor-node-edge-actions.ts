@@ -59,7 +59,7 @@ export interface CanvasEditorSelectionUIState {
   edgeLabelDraft?: Ref<string>
   editingEdgeLabelId?: Ref<string>
   edgeToolbarPopover?: Ref<'closed' | 'color' | 'direction'>
-  selectionToolbarPopover?: Ref<'closed' | 'color' | 'layout' | 'sprout'>
+  selectionToolbarPopover?: Ref<'closed' | 'color' | 'layout' | 'more' | 'sprout'>
   selectedEdge?: ComputedRef<CanvasEdge | undefined>
   selectedEdgeAnchors?: ComputedRef<{
     from: { x: number, y: number }
@@ -99,7 +99,7 @@ export interface CanvasEditorNodeEdgeActionsOptions {
   } | null>
   selectedNode?: ComputedRef<CanvasNode | null>
   selectionBounds?: ComputedRef<CanvasBounds | null>
-  selectionToolbarPopover?: Ref<'closed' | 'color' | 'layout' | 'sprout'>
+  selectionToolbarPopover?: Ref<'closed' | 'color' | 'layout' | 'more' | 'sprout'>
 }
 
 export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeActionsOptions) {
@@ -490,7 +490,7 @@ export function createCanvasEditorNodeEdgeActions(options: CanvasEditorNodeEdgeA
     }
   }
 
-  function toggleSelectionPopover(popover: 'color' | 'layout') {
+  function toggleSelectionPopover(popover: 'color' | 'layout' | 'more') {
     if (!state.selectedNodeIds.length) {
       closeSelectionPopover()
       return

@@ -69,8 +69,10 @@ export type CanvasIconName =
   | 'ai-search'
   | 'ai-build'
   | 'loading-spinner'
+  | 'more'
 
 export const CANVAS_ICON_MARKUP: Record<CanvasIconName, string> = {
+  more: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>`,
   sprout: `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.2-2.4-5.6-5.6-5.6 0 3.2 2.4 5.6 5.6 5.6Z"/><path d="M12 11c0-3.2 2.4-5.6 5.6-5.6 0 3.2-2.4 5.6-5.6 5.6Z"/></svg>`,
   'ai-search': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="12.5" r="6.2"/><path d="m15.2 17.2 5.3 5.3"/><path d="M18.5 2.2c.4 2 1.1 2.7 3.1 3.1-2 .4-2.7 1.1-3.1 3.1-.4-2-1.1-2.7-3.1-3.1 2-.4 2.7-1.1 3.1-3.1Z" fill="currentColor" stroke="none"/></svg>`,
   'ai-build': `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.6v3.2"/><path d="M12 8.8v3"/><path d="M5.8 14.6h12.4"/><circle cx="12" cy="4" r="1.5"/><circle cx="5.8" cy="16.4" r="1.5"/><circle cx="12" cy="16.4" r="1.5"/><circle cx="18.2" cy="16.4" r="1.5"/><path d="M19.3 2.4c.2 1.3.7 1.8 2 2-1.3.2-1.8.7-2 2-.2-1.3-.7-1.8-2-2 1.3-.2 1.8-.7 2-2Z" fill="currentColor" stroke="none"/></svg>`,

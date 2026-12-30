@@ -571,6 +571,18 @@
   min-width: 180px;
 }
 
+.selection-toolbar__popover--more {
+  min-width: 168px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.selection-toolbar__popover--more .selection-toolbar__menu-button {
+  width: 100%;
+}
+
 .selection-toolbar__popover--sprout {
   min-width: 280px;
   max-width: 320px;

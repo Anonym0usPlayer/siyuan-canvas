@@ -450,5 +450,7 @@
   "canvasFileNotFound": "画布文件不存在",
   "cannotOpenExternalCanvasFile": "无法打开工作区外的画布文件",
   "canvasEmbedEdit": "编辑 Canvas",
-  "canvasGuideAiPrompt": "使用 canvas_build 生成一张画布：主题是「在这里填写主题」，请基于相关笔记整理成 4 到 6 个分支的知识地图。"
+  "canvasGuideAiPrompt": "使用 canvas_build 生成一张画布：主题是「在这里填写主题」，请基于相关笔记整理成 4 到 6 个分支的知识地图。",
+  "selectionToolbarDuplicate": "复制节点",
+  "selectionToolbarMore": "更多"
 }

@@ -17,7 +17,9 @@ export function createSelectionToolbarTooltips(t: CanvasI18nTranslator) {
     decompose: t('selectionToolbarDecompose'),
     createGroup: t('selectionToolbarCreateGroup'),
     delete: t('selectionToolbarDelete'),
+    duplicate: t('selectionToolbarDuplicate'),
     edit: t('selectionToolbarEdit'),
+    more: t('selectionToolbarMore'),
     refresh: t('selectionToolbarRefresh'),
     relayout: t('selectionToolbarRelayout'),
   } as const

@@ -11,7 +11,7 @@ interface CanvasEditorKeyboardHandlerOptions {
   createMindMapSiblingNode?: () => void
   getEdgeToolbarPopover: () => 'closed' | 'color' | 'direction'
   getEditingEdgeLabelId: () => string
-  getSelectionToolbarPopover: () => 'closed' | 'color' | 'layout' | 'sprout'
+  getSelectionToolbarPopover: () => 'closed' | 'color' | 'layout' | 'more' | 'sprout'
   hasBlockingOverlay?: () => boolean
   hasFilePickerDialog?: () => boolean
   hasFloatLayer?: () => boolean

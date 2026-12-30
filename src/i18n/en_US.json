@@ -450,5 +450,7 @@
   "canvasFileNotFound": "Canvas file not found",
   "cannotOpenExternalCanvasFile": "Cannot open canvas file outside the workspace",
   "canvasEmbedEdit": "Edit Canvas",
-  "canvasGuideAiPrompt": "Use canvas_build to generate a canvas about \"<topic here>\", organised as a knowledge map with 4 to 6 branches based on my notes."
+  "canvasGuideAiPrompt": "Use canvas_build to generate a canvas about \"<topic here>\", organised as a knowledge map with 4 to 6 branches based on my notes.",
+  "selectionToolbarDuplicate": "Duplicate",
+  "selectionToolbarMore": "More"
 }
