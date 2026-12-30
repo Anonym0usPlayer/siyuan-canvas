@@ -794,8 +794,8 @@ describe("useCanvasEditor selection toolbar integration", () => {
 
     editor.centerEdgeInViewport()
 
-    expect(editor.viewport.x).toBe(-2550)
-    expect(editor.viewport.y).toBe(-1910)
+    expect(editor.viewport.x).toBe(-2566)
+    expect(editor.viewport.y).toBe(-1922)
 
     wrapper.unmount()
   })
@@ -1212,9 +1212,9 @@ describe("useCanvasEditor selection toolbar integration", () => {
 
     expect(editor.edgeReconnectDraft.visible).toBe(true)
     expect(editor.edgeReconnectDraft.targetNodeId).toBe("")
-    expect(editor.edgeReconnectDraft.toX).toBe(3140)
-    expect(editor.edgeReconnectDraft.toY).toBe(2380)
-    expect(editor.getEdgeReconnectDraftPath()).toContain("3140 2380")
+    expect(editor.edgeReconnectDraft.toX).toBe(3156)
+    expect(editor.edgeReconnectDraft.toY).toBe(2392)
+    expect(editor.getEdgeReconnectDraftPath()).toContain("3156 2392")
 
     window.dispatchEvent(new PointerEvent("pointerup", {
       bubbles: true,

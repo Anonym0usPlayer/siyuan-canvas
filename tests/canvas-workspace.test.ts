@@ -1992,7 +1992,8 @@ describe("CanvasWorkspace", () => {
     expect(stylesheet).not.toContain("--canvas-toolbar-bg")
     expect(stageBlock).toContain("background-color: var(--canvas-bg);")
     expect(stageBlock).toContain("background-image: radial-gradient(circle, var(--canvas-grid) var(--canvas-grid-dot-size, 1px), transparent var(--canvas-grid-dot-size, 1px));")
-    expect(stageBlock).toContain("background-position: var(--canvas-grid-offset-x, 0) var(--canvas-grid-offset-y, 0);")
+    // 圆点画在格子中心，位置要整体左/上移半个格距，卡片边框才落在圆点上
+    expect(stageBlock.replace(/\s+/g, " ")).toContain("background-position: calc(var(--canvas-grid-offset-x, 0px) - var(--canvas-grid-size, 22px) / 2) calc(var(--canvas-grid-offset-y, 0px) - var(--canvas-grid-size, 22px) / 2);")
     expect(stageBlock).toContain("background-size: var(--canvas-grid-size, 22px) var(--canvas-grid-size, 22px);")
     expect(stageBlock).not.toContain("linear-gradient")
   })

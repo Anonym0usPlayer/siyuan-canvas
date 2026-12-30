@@ -323,7 +323,10 @@
   box-sizing: border-box;
   background-color: var(--canvas-bg);
   background-image: radial-gradient(circle, var(--canvas-grid) var(--canvas-grid-dot-size, 1px), transparent var(--canvas-grid-dot-size, 1px));
-  background-position: var(--canvas-grid-offset-x, 0) var(--canvas-grid-offset-y, 0);
+  /* 圆点默认画在每格中心，这里左移半格，让圆点正好落在格线（也就是卡片边框吸附的位置）上 */
+  background-position:
+    calc(var(--canvas-grid-offset-x, 0px) - var(--canvas-grid-size, 22px) / 2)
+    calc(var(--canvas-grid-offset-y, 0px) - var(--canvas-grid-size, 22px) / 2);
   background-size: var(--canvas-grid-size, 22px) var(--canvas-grid-size, 22px);
   touch-action: none;
 }
