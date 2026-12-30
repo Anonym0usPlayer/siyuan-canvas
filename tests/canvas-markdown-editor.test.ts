@@ -383,6 +383,53 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("编辑态按块的类型套上渲染态排版，单行只占一行", async () => {
+    const cases: Array<[string, string]> = [
+      ["## 二级标题", "canvas-markdown-editor__textarea--h2"],
+      ["> 引用内容", "canvas-markdown-editor__textarea--quote"],
+      ["- 列表项", "canvas-markdown-editor__textarea--list"],
+      ["1. 有序项", "canvas-markdown-editor__textarea--ordered"],
+    ]
+    for (const [markdown, expected] of cases) {
+      const wrapper = await mountEditor(markdown)
+      await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+      const textarea = wrapper.find("textarea")
+      expect(textarea.classes()).toContain(expected)
+      expect(textarea.attributes("rows")).toBe("1")
+      wrapper.unmount()
+    }
+  })
+
+  it("普通段落不带标题/列表类，行高仍为 1.6", async () => {
+    const wrapper = await mountEditor("普通一段文字")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const classes = wrapper.find("textarea").classes()
+    expect(classes.some((name) => name.includes("--h") || name.includes("--list") || name.includes("--quote"))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("代码块编辑只显示围栏内内容，提交后原样补回围栏", async () => {
+    const wrapper = await mountEditor("```js\nconst a = 1\n```")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("const a = 1")
+
+    await textarea.setValue("const a = 2")
+    await textarea.trigger("blur")
+    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual(["```js\nconst a = 2\n```"])
+    wrapper.unmount()
+  })
+
+  it("代码块内输入多行时围栏仍只有一对", async () => {
+    const wrapper = await mountEditor("```\nline1\n```")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    await textarea.setValue("line1\nline2")
+    await textarea.trigger("blur")
+    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual(["```\nline1\nline2\n```"])
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")

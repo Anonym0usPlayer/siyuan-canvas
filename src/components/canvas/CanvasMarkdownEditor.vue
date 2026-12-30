@@ -47,7 +47,51 @@ const hintText = computed(() => {
     ? "Enter: new paragraph · Shift+Enter: line break · Ctrl/Cmd+E: whole card"
     : "Enter 分段 · Shift+Enter 换行 · Ctrl/Cmd+E 整卡编辑"
 })
-const editingCodeBlock = computed(() => /^\s*(`{3,}|~{3,})/.test(draft.value))
+// 代码块编辑时只显示围栏内的内容，围栏本身不渲染，留在文本框里会让块高多出两行
+const editingFence = ref<{ fence: string; info: string } | null>(null)
+const editingCodeBlock = computed(
+  () => editingFence.value !== null || /^\s*(`{3,}|~{3,})/.test(draft.value),
+)
+
+function parseFenceBlock(source: string): { fence: string; info: string; body: string } | null {
+  const lines = source.split("\n")
+  if (lines.length < 2) {
+    return null
+  }
+  const open = /^\s*(`{3,}|~{3,})(.*)$/u.exec(lines[0] ?? "")
+  if (!open) {
+    return null
+  }
+  const fence = open[1]
+  const info = (open[2] ?? "").trim()
+  let end = lines.length - 1
+  while (end > 0 && (lines[end] ?? "").trim() === "") {
+    end -= 1
+  }
+  if ((lines[end] ?? "").trim() !== fence) {
+    return null
+  }
+  return { fence, info, body: lines.slice(1, end).join("\n") }
+}
+// 编辑态沿用渲染态的排版：标题/列表/引用的字号、行高、缩进都按渲染结果给，
+// 否则同一个块在「源码文本框」和「渲染结果」之间高度不同，切块就会上下跳。
+const editingBlockClass = computed(() => {
+  const source = draft.value
+  const heading = /^(#{1,6})\s/u.exec(source)
+  if (heading) {
+    return [`canvas-markdown-editor__textarea--h${heading[1].length}`]
+  }
+  if (/^\s*>\s?/u.test(source)) {
+    return ["canvas-markdown-editor__textarea--quote"]
+  }
+  if (/^\s*\d+[.)]\s+/u.test(source)) {
+    return ["canvas-markdown-editor__textarea--ordered"]
+  }
+  if (/^\s*[-*+]\s+/u.test(source)) {
+    return ["canvas-markdown-editor__textarea--list"]
+  }
+  return []
+})
 // 整卡/分块互相切换时是程序性失焦，不应提交并退出编辑
 let switchingMode = false
 // 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
@@ -111,7 +155,8 @@ function autoSizeTextarea(element: HTMLTextAreaElement) {
 }
 
 function autoSizeSource(element: HTMLTextAreaElement) {
-  element.style.height = `${Math.max(element.scrollHeight, 120)}px`
+  element.style.height = "auto"
+  element.style.height = `${element.scrollHeight}px`
 }
 
 function focusTextarea(caret?: number | "start" | "end", index = editingIndex.value) {
@@ -120,6 +165,7 @@ function focusTextarea(caret?: number | "start" | "end", index = editingIndex.va
     if (!element) {
       return
     }
+    autoSizeTextarea(element)
     autoSizeTextarea(element)
     element.focus()
     const position = caret === "start" ? 0 : caret === "end" || caret === undefined ? element.value.length : caret
@@ -175,6 +221,12 @@ function startEdit(index: number, caret?: "start" | "end") {
   editingIndex.value = index
   lastEditingIndex = index
   draft.value = localBlocks.value[index] ?? ""
+  editingFence.value = null
+  const fenceBlock = parseFenceBlock(draft.value)
+  if (fenceBlock) {
+    editingFence.value = { fence: fenceBlock.fence, info: fenceBlock.info }
+    draft.value = fenceBlock.body
+  }
   pendingInnerPointer = false
   pendingBlockIndex = -1
   focusTextarea(caret, index)
@@ -186,7 +238,12 @@ function commitBlock() {
     return
   }
 
-  const text = draft.value.replace(/\s+$/u, "")
+  let text = draft.value.replace(/\s+$/u, "")
+  if (editingFence.value) {
+    const { fence, info } = editingFence.value
+    text = `${fence}${info}\n${draft.value}\n${fence}`
+    editingFence.value = null
+  }
   const next = [...localBlocks.value]
   if (text.trim() === "") {
     if (index < next.length) {
@@ -207,6 +264,7 @@ function commitBlock() {
 function cancelEdit() {
   editingIndex.value = -1
   draft.value = ""
+  editingFence.value = null
   mode.value = "blocks"
   const snapshot = sessionSnapshot
   clearSession()
@@ -822,7 +880,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         :ref="setTextareaRef"
         v-model="draft"
         class="canvas-markdown-editor__textarea"
-        :class="{ 'canvas-markdown-editor__textarea--code': editingCodeBlock }"
+        :class="[editingBlockClass, { 'canvas-markdown-editor__textarea--code': editingCodeBlock }]"
+        rows="1"
         spellcheck="false"
         :placeholder="placeholder || '输入内容'"
         @blur="handleTextareaBlur(0)"
@@ -849,7 +908,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
           :ref="setTextareaRef"
           v-model="draft"
           class="canvas-markdown-editor__textarea"
-          :class="{ 'canvas-markdown-editor__textarea--code': editingCodeBlock }"
+          :class="[editingBlockClass, { 'canvas-markdown-editor__textarea--code': editingCodeBlock }]"
+          rows="1"
           spellcheck="false"
           @blur="handleTextareaBlur(index)"
           @compositionstart="handleCompositionStart"
@@ -926,12 +986,78 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
   white-space: normal;
 }
 
+/* 编辑态与渲染态排版对齐：字号、行高、缩进取渲染规则里的值。
+   块内的渲染元素是 .markdown-preview 的首/末子元素，内外边距被清零，这里同样不留白。 */
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h1,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h2,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h3,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h4,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h5,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h6 {
+  min-height: 0 !important;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h1 {
+  font-size: 1.55em !important;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h2 {
+  font-size: 1.35em !important;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h3 {
+  font-size: 1.18em !important;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h4 {
+  font-size: 1.06em !important;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h5 {
+  font-size: 0.98em !important;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--h6 {
+  font-size: 0.9em !important;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--canvas-text-muted, var(--canvas-text));
+}
+
+.canvas-markdown-editor .canvas-markdown-editor__textarea--quote {
+  border-left: 3px solid var(--canvas-border-strong);
+  border-radius: 0 3px 3px 0;
+  padding-left: 10px;
+  color: var(--canvas-text-muted);
+}
+
+/* 渲染态每个 li 之间还有 4px 间距，编辑态把这段间距折进行高，块高才一致 */
+.canvas-markdown-editor .canvas-markdown-editor__textarea--list,
+.canvas-markdown-editor .canvas-markdown-editor__textarea--ordered {
+  padding-left: 22px;
+  line-height: 1.886;
+}
+
 /* 思源主题对全局 textarea 设了带 !important 的字体，这里必须更高权重才能生效 */
-.canvas-markdown-editor__textarea--code {
+/* 渲染态的代码块有 pre 内边距和独立底色，编辑态照抄，避免切换时整块高度变化 */
+.canvas-markdown-editor .canvas-markdown-editor__textarea--code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
-  font-size: 0.92em !important;
-  line-height: 1.55;
+  font-size: 12px !important;
+  line-height: 22.4px;
   tab-size: 2;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--canvas-code-bg);
 }
 
 .canvas-markdown-editor__hint {
