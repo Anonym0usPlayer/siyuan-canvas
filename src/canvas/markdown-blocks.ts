@@ -75,6 +75,72 @@ export function insertMarkdownBlockAfter(blocks: string[], index: number): { blo
 const LIST_ITEM_PATTERN = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/u
 const QUOTE_PATTERN = /^(\s*)(>\s*)(.*)$/u
 
+const HEADING_PATTERN = /^#{1,6}\s/u
+const TASK_CONTENT_PATTERN = /^\[[ xX]\]\s+/u
+
+export type MarkdownBlockKind = "heading" | "bullet" | "task" | "ordered" | "quote" | "code" | "paragraph"
+
+/**
+ * 判断一个块在渲染态属于哪类结构。
+ *
+ * 编辑态要按类型套用渲染态的字号、行高和缩进，块与块之间的间距也要按类型区分，
+ * 否则切块时整张卡片会上下跳。
+ */
+export function markdownBlockKind(text: string): MarkdownBlockKind {
+  const first = normalizeMarkdownSource(text).split("\n").find((line) => line.trim() !== "") ?? ""
+  if (FENCE_PATTERN.test(first)) {
+    return "code"
+  }
+  if (HEADING_PATTERN.test(first)) {
+    return "heading"
+  }
+  if (QUOTE_PATTERN.test(first)) {
+    return "quote"
+  }
+  const list = LIST_ITEM_PATTERN.exec(first)
+  if (list) {
+    if (TASK_CONTENT_PATTERN.test(list[4] ?? "")) {
+      return "task"
+    }
+    return /\d/u.test(list[2] ?? "") ? "ordered" : "bullet"
+  }
+  return "paragraph"
+}
+
+export type MarkdownBlockSpacing = "none" | "normal" | "tight" | "after-heading"
+
+function listFamily(kind: MarkdownBlockKind): "bullet" | "ordered" | null {
+  if (kind === "bullet" || kind === "task") {
+    return "bullet"
+  }
+  if (kind === "ordered") {
+    return "ordered"
+  }
+  return null
+}
+
+/**
+ * 每个块上方的间距口径，与渲染态保持一致：标题后 8px，其余 10px；
+ * 相邻的同类列表项在渲染态会被合并成一个列表，这里也不留缝。
+ */
+export function markdownBlockSpacing(blocks: string[]): MarkdownBlockSpacing[] {
+  const kinds = blocks.map(markdownBlockKind)
+  return kinds.map((kind, index) => {
+    if (index === 0) {
+      return "none"
+    }
+    const previous = kinds[index - 1] as MarkdownBlockKind
+    if (previous === "heading") {
+      return "after-heading"
+    }
+    const previousFamily = listFamily(previous)
+    if (previousFamily !== null && previousFamily === listFamily(kind)) {
+      return "tight"
+    }
+    return "normal"
+  })
+}
+
 /** 光标是否位于未闭合的代码围栏内；围栏里按 Enter 应该换行而不是拆块。 */
 export function isInsideFenceAt(text: string, caret: number): boolean {
   const before = normalizeMarkdownSource(text).slice(0, Math.max(0, caret)).split("\n")

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue"
 
-import { joinMarkdownBlocks, resolveBlockEnterAction, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
+import { joinMarkdownBlocks, markdownBlockSpacing, resolveBlockEnterAction, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -78,6 +78,20 @@ const editingBlockClass = computed(() => {
   }
   return []
 })
+// 编辑态块间距按渲染口径走：标题后 8px、同类列表项之间 0，其余 10px
+const blockSpacing = computed(() => markdownBlockSpacing(localBlocks.value))
+
+function blockSpacingClass(index: number): string {
+  const spacing = blockSpacing.value[index]
+  if (spacing === "tight") {
+    return "canvas-markdown-editor__block--tight"
+  }
+  if (spacing === "after-heading") {
+    return "canvas-markdown-editor__block--after-heading"
+  }
+  return ""
+}
+
 // 整卡/分块互相切换时是程序性失焦，不应提交并退出编辑
 let switchingMode = false
 // 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
@@ -907,7 +921,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
         v-for="(block, index) in localBlocks"
         :key="index"
         class="canvas-markdown-editor__block"
-        :class="{ 'canvas-markdown-editor__block--editing': editingIndex === index }"
+        :class="[blockSpacingClass(index), { 'canvas-markdown-editor__block--editing': editingIndex === index }]"
         data-testid="canvas-markdown-block"
         :data-block-index="index"
         @click="handleBlockClick(index, $event)"
@@ -948,7 +962,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
   display: flex;
   flex-direction: column;
   color: var(--canvas-text);
-  line-height: 1.6;
+  /* 渲染态一行是 22px，1.6em 会多出 0.4px，块一多就累计成可见偏移 */
+  line-height: 22px;
 }
 
 /* 卡内边距由外层卡片负责，这里不额外留白，保证编辑态与展示态文字对齐 */
@@ -964,6 +979,16 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
   margin-top: 10px;
 }
 
+/* 标题下面渲染态只有 8px 间距 */
+.canvas-markdown-editor__block + .canvas-markdown-editor__block--after-heading {
+  margin-top: 8px;
+}
+
+/* 渲染态会把相邻的同类列表项并成一个列表，编辑态也就不留缝 */
+.canvas-markdown-editor__block + .canvas-markdown-editor__block--tight {
+  margin-top: 0;
+}
+
 /* 悬停只做很轻的提示，避免整段变色 */
 .canvas-markdown-editor__block:hover {
   background: color-mix(in srgb, var(--b3-theme-surface-lighter) 45%, transparent);
@@ -975,7 +1000,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 }
 
 .canvas-markdown-editor__rendered {
-  min-height: 1.6em;
+  min-height: 22px;
   white-space: normal;
 }
 
@@ -1040,7 +1065,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 .canvas-markdown-editor .canvas-markdown-editor__textarea--ordered {
   padding-left: 22px;
   text-indent: -1em;
-  line-height: 1.886;
+  line-height: 26px;
 }
 
 /* 思源主题对全局 textarea 设了带 !important 的字体，这里必须更高权重才能生效 */
@@ -1058,7 +1083,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 .canvas-markdown-editor__textarea {
   display: block;
   width: 100%;
-  min-height: 1.6em;
+  min-height: 22px;
   margin: 0;
   border: 0;
   outline: 0;
@@ -1069,7 +1094,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
   border-radius: 3px;
   color: var(--canvas-text);
   font: inherit;
-  line-height: 1.6;
+  line-height: 22px;
   white-space: pre-wrap;
   box-sizing: border-box;
 }

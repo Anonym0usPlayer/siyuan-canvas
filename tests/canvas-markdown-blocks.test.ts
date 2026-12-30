@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   insertMarkdownBlockAfter,
+  markdownBlockKind,
+  markdownBlockSpacing,
   isInsideFenceAt,
   joinMarkdownBlocks,
   replaceMarkdownBlock,
@@ -106,5 +108,37 @@ describe("resolveBlockEnterAction", () => {
 
   it("引用行续写", () => {
     expect(resolveBlockEnterAction("> 甲", 3)).toEqual({ kind: "continuation", prefix: "> " })
+  })
+})
+
+describe("markdownBlockKind", () => {
+  it("识别标题、引用、代码围栏", () => {
+    expect(markdownBlockKind("## 标题")).toBe("heading")
+    expect(markdownBlockKind("> 引用")).toBe("quote")
+    expect(markdownBlockKind("```js\nconst a = 1\n```")).toBe("code")
+  })
+
+  it("区分无序、有序、任务列表与普通段落", () => {
+    expect(markdownBlockKind("- 甲")).toBe("bullet")
+    expect(markdownBlockKind("1. 甲")).toBe("ordered")
+    expect(markdownBlockKind("- [ ] 甲")).toBe("task")
+    expect(markdownBlockKind("正文")).toBe("paragraph")
+  })
+})
+
+describe("markdownBlockSpacing", () => {
+  it("首块不留间距，标题后 8px", () => {
+    expect(markdownBlockSpacing(["# 标题", "正文"])).toEqual(["none", "after-heading"])
+  })
+
+  it("相邻同类列表项不留缝，与渲染态合并后的列表一致", () => {
+    expect(markdownBlockSpacing(["- 甲", "- 乙"])).toEqual(["none", "tight"])
+    expect(markdownBlockSpacing(["- [ ] 甲", "- 乙"])).toEqual(["none", "tight"])
+    expect(markdownBlockSpacing(["1. 甲", "2. 乙"])).toEqual(["none", "tight"])
+  })
+
+  it("不同类列表与普通块之间保持 10px", () => {
+    expect(markdownBlockSpacing(["- 甲", "1. 乙"])).toEqual(["none", "normal"])
+    expect(markdownBlockSpacing(["- 甲", "正文"])).toEqual(["none", "normal"])
   })
 })
