@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest"
+import { canvasMarkdownSchema, docToMarkdown, isSameMarkdown, markdownToDoc } from "@/canvas/prosemirror-markdown"
+
+describe("prosemirror-markdown", () => {
+  it("parses common markdown blocks into prosemirror nodes", () => {
+    const doc = markdownToDoc("# 标题\n\n正文 **粗体** 与 `代码`\n\n- 项目一\n- 项目二\n\n> 引用")
+
+    expect(doc.childCount).toBe(4)
+    expect(doc.child(0).type.name).toBe("heading")
+    expect(doc.child(0).attrs.level).toBe(1)
+    expect(doc.child(2).type.name).toBe("bullet_list")
+    expect(doc.child(3).type.name).toBe("blockquote")
+  })
+
+  it("keeps a single empty paragraph for empty text so the editor can be typed into", () => {
+    const doc = markdownToDoc("")
+
+    expect(doc.childCount).toBe(1)
+    expect(doc.firstChild?.type).toBe(canvasMarkdownSchema.nodes.paragraph)
+    expect(docToMarkdown(doc)).toBe("")
+  })
+
+  it("serializes unordered lists back with a dash marker", () => {
+    const markdown = docToMarkdown(markdownToDoc("* 项目一\n* 项目二"))
+
+    expect(markdown).toBe("- 项目一\n- 项目二")
+  })
+
+  it("collapses extra blank lines and trims the serialized output", () => {
+    const markdown = docToMarkdown(markdownToDoc("段落一\n\n\n\n段落二"))
+
+    expect(markdown).toBe("段落一\n\n段落二")
+  })
+
+  it("treats equivalent markdown as unchanged and different text as changed", () => {
+    expect(isSameMarkdown("- 项目一", "* 项目一")).toBe(true)
+    expect(isSameMarkdown("原文", "改过的内容")).toBe(false)
+  })
+})

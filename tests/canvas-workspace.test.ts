@@ -695,12 +695,13 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    const textarea = wrapper.find(".canvas-node__editor")
-    expect(textarea.exists()).toBe(true)
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(node.text)
+    const richEditor = wrapper.findComponent({ name: "CanvasProseMirrorEditor" })
+    expect(richEditor.exists()).toBe(true)
+    expect(richEditor.vm.getMarkdown()).toBe(node.text)
 
-    await textarea.setValue("## 已修改")
-    await textarea.trigger("blur")
+    richEditor.vm.setMarkdown("## 已修改")
+    richEditor.vm.finish()
+    await nextTick()
 
     expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## 已修改")
     expect(wrapper.find(".canvas-node__editor").exists()).toBe(false)
@@ -722,9 +723,10 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    const textarea = wrapper.find(".canvas-node__editor")
-    await textarea.setValue("https://example.com/new")
-    await textarea.trigger("blur")
+    const richEditor = wrapper.findComponent({ name: "CanvasProseMirrorEditor" })
+    richEditor.vm.setMarkdown("https://example.com/new")
+    richEditor.vm.finish()
+    await nextTick()
 
     expect(currentEditor.convertTextToLink).toHaveBeenCalledWith(node.id, "https://example.com/new")
     expect(currentEditor.updateTextNodeContent).not.toHaveBeenCalled()
@@ -2235,12 +2237,13 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find("[data-testid='selection-toolbar-edit']").trigger("click")
 
-    const textarea = wrapper.find(".canvas-node__editor")
-    expect(textarea.exists()).toBe(true)
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(node.text)
+    const richEditor = wrapper.findComponent({ name: "CanvasProseMirrorEditor" })
+    expect(richEditor.exists()).toBe(true)
+    expect(richEditor.vm.getMarkdown()).toBe(node.text)
 
-    await textarea.setValue("## Toolbar edit")
-    await textarea.trigger("blur")
+    richEditor.vm.setMarkdown("## Toolbar edit")
+    richEditor.vm.finish()
+    await nextTick()
 
     expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## Toolbar edit")
   })
@@ -2806,10 +2809,11 @@ describe("CanvasWorkspace", () => {
 
     const nodes = wrapper.findAll(".canvas-node")
     await nodes[0].trigger("dblclick")
-    const textarea = wrapper.find(".canvas-node__editor")
-    await textarea.setValue("typing without blur")
+    const richEditor = wrapper.findComponent({ name: "CanvasProseMirrorEditor" })
+    richEditor.vm.setMarkdown("typing without blur")
     expect(currentEditor.state.isDirty).toBe(false)
-    await textarea.trigger("blur")
+    richEditor.vm.finish()
+    await nextTick()
     expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(textNode.id, "typing without blur")
 
     await nodes[1].trigger("dblclick")
