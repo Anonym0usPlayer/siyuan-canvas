@@ -1,0 +1,67 @@
+/* 外部刷新提示条（全局样式：元素由 canvas-refresh-notice.ts 动态创建，无 Vue 作用域） */
+.canvas-refresh-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--b3-border-color);
+  border-radius: 8px;
+  background: var(--b3-theme-surface, var(--b3-theme-background));
+  box-shadow: var(--b3-dialog-shadow, 0 6px 24px rgba(0, 0, 0, 0.16));
+  color: var(--b3-theme-on-background);
+  font-size: 13px;
+  line-height: 20px;
+  transform: translateX(-50%);
+  animation: canvas-refresh-notice-in 0.18s ease-out;
+}
+
+.canvas-refresh-notice__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.canvas-refresh-notice__action {
+  flex: none;
+  padding: 0 6px;
+  color: var(--b3-theme-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.canvas-refresh-notice__close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--b3-theme-on-surface, var(--b3-theme-on-background));
+  font-size: 15px;
+  line-height: 18px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.canvas-refresh-notice__close:hover {
+  opacity: 1;
+  background: var(--b3-list-hover, rgba(127, 127, 127, 0.12));
+}
+
+@keyframes canvas-refresh-notice-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}

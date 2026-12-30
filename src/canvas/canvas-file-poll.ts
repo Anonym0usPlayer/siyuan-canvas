@@ -8,6 +8,16 @@ export interface CanvasFilePollOptions {
   intervalMs?: number
   /** 读取磁盘原文，返回 null 表示文件不存在或读取失败 */
   readFile: () => Promise<string | null>
+  /**
+   * 读取文件指纹（例如目录 readDir 返回的 mtime 字符串）。
+   * 指纹未变化时跳过读取全文，降低大画布的轮询开销；返回 null 表示无法判断。
+   */
+  readMeta?: () => Promise<string | null>
+  /**
+   * 指纹连续未变化时，最多跳过多少次读全文后强制兜底读一次。
+   * mtime 精度通常只到秒，同秒内的二次写入需要兜底才能发现。默认 10。
+   */
+  metaSkipLimit?: number
   /** 编辑器认为磁盘上当前应有的原文（通常是 lastSavedRaw） */
   getKnownRaw: () => string
   /** 是否存在未保存改动 */
@@ -27,9 +37,12 @@ function defaultIsHidden(): boolean {
 export function startCanvasFilePoll(options: CanvasFilePollOptions): () => void {
   const intervalMs = Math.max(200, options.intervalMs ?? 1200)
   const isHidden = options.isHidden ?? defaultIsHidden
+  const metaSkipLimit = Math.max(1, options.metaSkipLimit ?? 10)
   let stopped = false
   let inFlight = false
   let blockedNotified = false
+  let lastMeta: string | null = null
+  let metaSkips = 0
 
   const tick = async () => {
     if (stopped || inFlight) {
@@ -40,6 +53,15 @@ export function startCanvasFilePoll(options: CanvasFilePollOptions): () => void 
     }
     inFlight = true
     try {
+      if (options.readMeta) {
+        const meta = await options.readMeta()
+        if (meta !== null && meta === lastMeta && metaSkips < metaSkipLimit) {
+          metaSkips++
+          return
+        }
+        lastMeta = meta
+        metaSkips = 0
+      }
       const raw = await options.readFile()
       if (stopped || typeof raw !== "string") {
         return

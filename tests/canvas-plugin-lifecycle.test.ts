@@ -712,20 +712,27 @@ describe("canvas plugin lifecycle", () => {
     const colorThemeSelect = setting.items[0].createActionElement() as HTMLSelectElement
     const defaultDirectoryInput = setting.items[1].createActionElement() as HTMLInputElement
     const detectExternalChangesInput = setting.items[2].createActionElement() as HTMLInputElement
-    const showCanvasThumbnailsInput = setting.items[3].createActionElement() as HTMLInputElement
-    const showNodeHeaderInput = setting.items[4].createActionElement() as HTMLInputElement
-    const showDragAlignmentGuidesInput = setting.items[5].createActionElement() as HTMLInputElement
+    const externalRefreshSelect = setting.items[3].createActionElement() as HTMLSelectElement
+    const showCanvasThumbnailsInput = setting.items[4].createActionElement() as HTMLInputElement
+    const showNodeHeaderInput = setting.items[5].createActionElement() as HTMLInputElement
+    const showDragAlignmentGuidesInput = setting.items[6].createActionElement() as HTMLInputElement
 
     expect(colorThemeSelect.value).toBe("classic")
     expect(defaultDirectoryInput.value).toBe("/data/storage/petal/siyuan-canvas")
     expect(detectExternalChangesInput.dataset.settingKey).toBe("detectExternalChanges")
     expect(detectExternalChangesInput.checked).toBe(true)
+    expect(externalRefreshSelect.dataset.settingKey).toBe("externalRefreshMode")
+    expect(externalRefreshSelect.value).toBe("auto")
     expect(showCanvasThumbnailsInput.checked).toBe(false)
     expect(showNodeHeaderInput.checked).toBe(true)
     expect(showDragAlignmentGuidesInput.checked).toBe(false)
 
     detectExternalChangesInput.checked = false
     detectExternalChangesInput.dispatchEvent(new Event("change"))
+    await Promise.resolve()
+
+    externalRefreshSelect.value = "notify"
+    externalRefreshSelect.dispatchEvent(new Event("change"))
     await Promise.resolve()
 
     showCanvasThumbnailsInput.checked = true
@@ -740,6 +747,7 @@ describe("canvas plugin lifecycle", () => {
       colorTheme: "classic",
       defaultCanvasDirectory: "/data/storage/petal/siyuan-canvas",
       detectExternalChanges: false,
+      externalRefreshMode: "notify",
       enableDebugLog: false,
       noteCreationDirectory: "",
       presentationAutoPlayInterval: 3,
@@ -803,6 +811,7 @@ describe("canvas plugin lifecycle", () => {
       }),
     ])
     expect(plugin.getCanvasUiState()).toEqual({
+      firstRunGuideDismissed: false,
       inspectorSections: {
         createEdge: false,
         document: false,
@@ -845,6 +854,7 @@ describe("canvas plugin lifecycle", () => {
     })
 
     expect(plugin.getCanvasUiState()).toEqual({
+      firstRunGuideDismissed: false,
       inspectorSections: {
         createEdge: true,
         document: false,

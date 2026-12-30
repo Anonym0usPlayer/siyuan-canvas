@@ -5,6 +5,9 @@ import { isCanvasAiProtocol } from "@/canvas/ai-protocol"
 
 export type CanvasRecentFileSource = "local" | "workspace"
 
+/** 画布文件被外部改写后的处理方式：自动刷新 / 仅提示 / 关闭监听 */
+export type CanvasExternalRefreshMode = "auto" | "notify" | "off"
+
 export const CANVAS_DEFAULT_DIRECTORY = "/data/storage/petal/siyuan-canvas"
 export const CANVAS_RECENT_FILES_LIMIT = 8
 
@@ -12,6 +15,7 @@ export interface CanvasPluginSettings {
   colorTheme: CanvasColorThemeId
   defaultCanvasDirectory: string
   detectExternalChanges: boolean
+  externalRefreshMode: CanvasExternalRefreshMode
   enableDebugLog: boolean
   noteCreationDirectory: string
   showDragAlignmentGuides: boolean
@@ -51,6 +55,7 @@ export interface CanvasInspectorSectionsState {
 }
 
 export interface CanvasPluginUiState {
+  firstRunGuideDismissed: boolean
   inspectorSections: CanvasInspectorSectionsState
 }
 
@@ -73,6 +78,7 @@ export function createDefaultCanvasPluginSettings(): CanvasPluginSettings {
     colorTheme: DEFAULT_COLOR_THEME,
     defaultCanvasDirectory: CANVAS_DEFAULT_DIRECTORY,
     detectExternalChanges: true,
+    externalRefreshMode: "auto",
     enableDebugLog: false,
     noteCreationDirectory: "",
     showDragAlignmentGuides: false,
@@ -104,6 +110,7 @@ export function createDefaultCanvasPluginSettings(): CanvasPluginSettings {
 
 export function createDefaultCanvasPluginUiState(): CanvasPluginUiState {
   return {
+    firstRunGuideDismissed: false,
     inspectorSections: {
       createEdge: true,
       document: true,
@@ -149,6 +156,7 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
     settings?: Partial<CanvasPluginSettings>
     recentFiles?: unknown[]
     ui?: {
+      firstRunGuideDismissed?: unknown
       inspectorSections?: Partial<Record<keyof CanvasInspectorSectionsState, unknown>>
     }
   }
@@ -190,6 +198,11 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
     detectExternalChanges: typeof candidate.settings?.detectExternalChanges === "boolean"
       ? candidate.settings.detectExternalChanges
       : defaults.settings.detectExternalChanges,
+    externalRefreshMode: candidate.settings?.externalRefreshMode === "auto"
+      || candidate.settings?.externalRefreshMode === "notify"
+      || candidate.settings?.externalRefreshMode === "off"
+      ? candidate.settings.externalRefreshMode
+      : defaults.settings.externalRefreshMode,
     enableDebugLog: typeof candidate.settings?.enableDebugLog === "boolean"
       ? candidate.settings.enableDebugLog
       : defaults.settings.enableDebugLog,
@@ -309,6 +322,9 @@ export function normalizeCanvasPluginData(value: unknown): CanvasPluginData {
     recentFiles: recentFiles.slice(0, CANVAS_RECENT_FILES_LIMIT),
     settings,
     ui: {
+      firstRunGuideDismissed: typeof candidate.ui?.firstRunGuideDismissed === "boolean"
+        ? candidate.ui.firstRunGuideDismissed
+        : defaults.ui.firstRunGuideDismissed,
       inspectorSections,
     },
     version: 1,

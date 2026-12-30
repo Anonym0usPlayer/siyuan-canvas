@@ -2761,3 +2761,58 @@ html[data-theme-mode="dark"] .stage--presentation-mask::before {
   50% { stroke-opacity: 1; }
   100% { stroke-opacity: 0.6; }
 }
+
+/* Dock 空目录首次使用引导 */
+.canvas-dock__guide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 12px;
+  padding: 16px 14px;
+  border: 1px dashed var(--b3-border-color);
+  border-radius: 8px;
+  background: var(--b3-theme-background);
+  color: var(--b3-theme-on-background);
+
+  &-title {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  &-desc {
+    margin: 0;
+    color: var(--b3-theme-on-surface, var(--b3-theme-on-background));
+    font-size: 12px;
+    line-height: 18px;
+    opacity: 0.8;
+  }
+
+  &-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+
+    .b3-button {
+      height: 26px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+  }
+
+  &-dismiss {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--b3-theme-on-surface, var(--b3-theme-on-background));
+    font-size: 12px;
+    opacity: 0.6;
+    cursor: pointer;
+
+    &:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+  }
+}

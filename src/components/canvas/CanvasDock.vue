@@ -146,6 +146,21 @@
         @file-drag-start="onFileDragStart"
         @drag-end="onDragEnd"
       />
+      <div v-else-if="showFirstRunGuide" class="canvas-dock__guide">
+        <div class="canvas-dock__guide-title">{{ t('canvasGuideTitle') }}</div>
+        <p class="canvas-dock__guide-desc">{{ t('canvasGuideDescription') }}</p>
+        <div class="canvas-dock__guide-actions">
+          <button class="b3-button b3-button--outline" type="button" @click="() => handleCreateCanvas()">
+            {{ t('canvasGuideCreate') }}
+          </button>
+          <button class="b3-button b3-button--text" type="button" @click="handleGuideAi">
+            {{ t('canvasGuideAi') }}
+          </button>
+        </div>
+        <button class="canvas-dock__guide-dismiss" type="button" @click="dismissFirstRunGuide">
+          {{ t('canvasGuideDismiss') }}
+        </button>
+      </div>
     </div>
 
     <!-- 右键菜单 -->
@@ -304,6 +319,27 @@ if (props.plugin && !(props.plugin as any).workspaceTree) {
 
 // === 2. 状态映射 ===
 const workspaceDocuments = computed(() => workspaceTree.workspaceDocuments.value)
+
+// 首次使用引导：目录为空且用户没有手动关掉时才显示，避免老用户被反复打扰
+const firstRunGuideDismissed = ref<boolean>(
+  Boolean((props.plugin as any)?.getCanvasUiState?.()?.firstRunGuideDismissed),
+)
+const showFirstRunGuide = computed(() => !firstRunGuideDismissed.value && workspaceDocuments.value.length === 0)
+const dismissFirstRunGuide = async () => {
+  firstRunGuideDismissed.value = true
+  await (props.plugin as any)?.updateCanvasUiState?.({ firstRunGuideDismissed: true })
+}
+const handleGuideAi = async () => {
+  const prompt = t("canvasGuideAiPrompt")
+  try {
+    await navigator.clipboard.writeText(prompt)
+    siyuanShowMessage(t("canvasGuideAiCopied"), 4000, "info")
+  }
+  catch {
+    // 剪贴板不可用时退化为直接把提示词显示出来
+    siyuanShowMessage(prompt, 6000, "info")
+  }
+}
 const workspaceExpandedFolders = computed(() => workspaceTree.expandedFolders.value)
 const workspaceSortField = computed(() => workspaceTree.workspaceSortField.value)
 const workspaceSortDirection = computed(() => workspaceTree.workspaceSortDirection.value)

@@ -302,6 +302,7 @@ export default class SiyuanCanvasPlugin extends Plugin {
 
   public getCanvasUiState(): CanvasPluginUiState {
     return {
+      firstRunGuideDismissed: this.canvasData.ui.firstRunGuideDismissed,
       inspectorSections: {
         ...this.canvasData.ui.inspectorSections,
       },

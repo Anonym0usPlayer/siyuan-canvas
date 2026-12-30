@@ -3401,3 +3401,5 @@ watch(
   }
 }
 </style>
+
+<style lang="scss" src="./canvas-refresh-notice.scss"></style>

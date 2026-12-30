@@ -1,6 +1,6 @@
 import type { CanvasColorThemeId } from "@/canvas/canvas-color-themes"
 import type { Setting } from "siyuan"
-import type { CanvasPluginSettings } from "@/canvas/plugin-data"
+import type { CanvasExternalRefreshMode, CanvasPluginSettings } from "@/canvas/plugin-data"
 import type { CanvasI18nTranslator } from "@/canvas/use-canvas-editor-shared"
 import type { CanvasAiProtocol } from "@/canvas/ai-protocol"
 
@@ -333,6 +333,34 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
         void saveDraft()
       })
       return input
+    },
+  })
+  setting.addItem({
+    title: t("settingsExternalRefreshTitle"),
+    description: t("settingsExternalRefreshDescription"),
+    createActionElement: () => {
+      const select = document.createElement("select")
+      select.dataset.settingKey = "externalRefreshMode"
+      select.className = "b3-select fn__flex-center"
+      const options: Array<{ key: string, value: CanvasExternalRefreshMode }> = [
+        { key: "settingsExternalRefreshAuto", value: "auto" },
+        { key: "settingsExternalRefreshNotify", value: "notify" },
+        { key: "settingsExternalRefreshOff", value: "off" },
+      ]
+      for (const option of options) {
+        const element = document.createElement("option")
+        element.value = option.value
+        element.textContent = t(option.key as any)
+        if (option.value === draft.externalRefreshMode) {
+          element.selected = true
+        }
+        select.appendChild(element)
+      }
+      select.addEventListener("change", () => {
+        draft.externalRefreshMode = select.value as CanvasExternalRefreshMode
+        void saveDraft()
+      })
+      return select
     },
   })
   setting.addItem({
@@ -1312,6 +1340,7 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
         "defaultCanvasDirectory",
         "noteCreationDirectory",
         "detectExternalChanges",
+        "externalRefreshMode",
         "enableDebugLog",
       ],
       open: true,
@@ -1399,6 +1428,7 @@ function categorizeSettings(t: CanvasI18nTranslator, isControlled: boolean) {
     { key: "colorTheme", title: "settingsColorThemeTitle", desc: "settingsColorThemeDescription" },
     { key: "defaultCanvasDirectory", title: "settingsDefaultCanvasDirectoryTitle", desc: "settingsDefaultCanvasDirectoryDescription" },
     { key: "detectExternalChanges", title: "settingsDetectExternalFileChangesTitle", desc: "settingsDetectExternalFileChangesDescription" },
+    { key: "externalRefreshMode", title: "settingsExternalRefreshTitle", desc: "settingsExternalRefreshDescription" },
     { key: "showCanvasThumbnails", title: "settingsShowCanvasThumbnailsTitle", desc: "settingsShowCanvasThumbnailsDescription" },
     { key: "showNodeHeader", title: "settingsShowNodeHeaderTitle", desc: "settingsShowNodeHeaderDescription" },
     { key: "showDragAlignmentGuides", title: "settingsShowDragAlignmentGuidesTitle", desc: "settingsShowDragAlignmentGuidesDescription" },

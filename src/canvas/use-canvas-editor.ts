@@ -40,6 +40,7 @@ import {
 } from "vue"
 import { measureNodeContentSize } from "@/canvas/node-content-measurement"
 import { startCanvasFilePoll } from "@/canvas/canvas-file-poll"
+import { showCanvasRefreshNotice } from "@/canvas/canvas-refresh-notice"
 import { parseCanvasDocument } from "@/canvas/format"
 import {
   CANVAS_EMBED_REFRESH_EVENT,
@@ -463,6 +464,8 @@ export function useCanvasEditor(
     if (settings.colorTheme && settings.colorTheme !== colorThemeId.value) {
       colorThemeId.value = settings.colorTheme
     }
+    // 「自动刷新」三态可能在设置里被切换，按新策略重启监听
+    startExternalFileWatch()
   }
 
   function activateCanvasSurface() {
@@ -1245,8 +1248,124 @@ export function useCanvasEditor(
 
   // 自动保存：文档变脏后 1 秒静默保存到当前路径；拖拽/缩放或存在未决冲突期间挂起，结束后再恢复调度
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
-  // 监听磁盘上的画布文件，AI/其他窗口写入后自动刷新
+  // 监听磁盘上的画布文件，AI/其他窗口写入后按「自动刷新 / 仅提示 / 关闭」三态处理
   let stopCanvasFilePoll: (() => void) | null = null
+  let lastNotifiedExternalRaw: string | null = null
+
+  async function readExternalFileRaw(): Promise<string | null> {
+    const path = state.filePath
+    if (!path) {
+      return null
+    }
+    const response = await fetch("/api/file/getFile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    })
+    return response.status === 200 ? await response.text() : null
+  }
+
+  /**
+   * 读取文件 mtime 指纹。内核没有单文件 stat 接口，用父目录 readDir 里的 updated 实现：
+   * 指纹没变就跳过读取全文，大画布轮询时省一次 IO。
+   */
+  async function readExternalFileMeta(): Promise<string | null> {
+    const path = state.filePath
+    const slash = path ? path.lastIndexOf("/") : -1
+    if (!path || slash <= 0) {
+      return null
+    }
+    const response = await fetch("/api/file/readDir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: path.slice(0, slash) }),
+    })
+    if (response.status !== 200) {
+      return null
+    }
+    const payload = await response.json().catch(() => null) as {
+      code?: number
+      data?: Array<{ name?: string, updated?: number }>
+    } | null
+    if (payload?.code !== 0 || !Array.isArray(payload.data)) {
+      return null
+    }
+    const name = path.slice(slash + 1)
+    const entry = payload.data.find((item) => item.name === name)
+    return typeof entry?.updated === "number" ? String(entry.updated) : null
+  }
+
+  function applyExternalReload(raw: string) {
+    const parsed = parseCanvasDocument(raw)
+    if (!parsed.document) {
+      return
+    }
+    // 刷新前先把当前状态入栈，这样这次外部改动可以一键撤销
+    const recorded = history.recordLazy(() => ({
+      document: cloneCanvasDocument(state.document),
+      selectedNodeIds: [...state.selectedNodeIds],
+      selectedNodeId: state.selectedNodeId,
+      selectedEdgeId: state.selectedEdgeId,
+    }))
+    if (recorded) {
+      historyVersion.value++
+    }
+    state.replaceDocument(parsed.document, state.filePath, { raw })
+    lastNotifiedExternalRaw = raw
+    void refreshFileNodeMetadata()
+    window.dispatchEvent(new CustomEvent<CanvasEmbedRefreshEventDetail>(CANVAS_EMBED_REFRESH_EVENT, {
+      detail: { path: state.filePath },
+    }))
+    showCanvasRefreshNotice({
+      message: t("messageCanvasRefreshed"),
+      actionLabel: t("helpActionUndo"),
+      onAction: () => undo(),
+      durationMs: 12000,
+    })
+  }
+
+  function promptExternalReload(raw: string) {
+    if (raw === lastNotifiedExternalRaw) {
+      return
+    }
+    lastNotifiedExternalRaw = raw
+    showCanvasRefreshNotice({
+      message: t("messageCanvasChangedOnDiskHint"),
+      actionLabel: t("selectionToolbarRefresh"),
+      onAction: () => applyExternalReload(raw),
+      durationMs: 15000,
+    })
+  }
+
+  function startExternalFileWatch() {
+    stopCanvasFilePoll?.()
+    stopCanvasFilePoll = null
+    if (fileSource.value === "local") {
+      return
+    }
+    const mode = getPluginSettings().externalRefreshMode ?? "auto"
+    if (mode === "off") {
+      return
+    }
+    stopCanvasFilePoll = startCanvasFilePoll({
+      readFile: readExternalFileRaw,
+      readMeta: readExternalFileMeta,
+      getKnownRaw: () => state.lastSavedRaw,
+      isDirty: () => state.isDirty || Boolean(state.conflict),
+      isHidden: () => document.visibilityState === "hidden" || isDragging.value,
+      onReload: (raw) => {
+        if (mode === "notify") {
+          promptExternalReload(raw)
+          return
+        }
+        applyExternalReload(raw)
+      },
+      onBlockedChange: () => {
+        showMessage(t("messageCanvasChangedWhileEditing"), 4000, "info")
+      },
+    })
+  }
+
   function scheduleAutoSave() {
     if (autoSaveTimer) {
       clearTimeout(autoSaveTimer)
@@ -1431,43 +1550,7 @@ export function useCanvasEditor(
     if (hostRoot) {
       unregisterCanvasSearchHost = registerCanvasSearchHost(createCanvasSearchHost(hostRoot))
     }
-    if (fileSource.value !== "local") {
-      stopCanvasFilePoll = startCanvasFilePoll({
-        readFile: async () => {
-          const path = state.filePath
-          if (!path) {
-            return null
-          }
-          const response = await fetch("/api/file/getFile", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ path }),
-          })
-          if (response.status !== 200) {
-            return null
-          }
-          return await response.text()
-        },
-        getKnownRaw: () => state.lastSavedRaw,
-        isDirty: () => state.isDirty || Boolean(state.conflict),
-        onReload: (raw) => {
-          const parsed = parseCanvasDocument(raw)
-          if (!parsed.document) {
-            return
-          }
-          state.replaceDocument(parsed.document, state.filePath, { raw })
-          void refreshFileNodeMetadata()
-          window.dispatchEvent(new CustomEvent<CanvasEmbedRefreshEventDetail>(CANVAS_EMBED_REFRESH_EVENT, {
-            detail: { path: state.filePath },
-          }))
-        },
-        onBlockedChange: () => {
-          showMessage(t("messageCanvasChangedWhileEditing"), 4000, "info")
-        },
-      })
-    }
+    startExternalFileWatch()
   })
 
   onBeforeUnmount(() => {

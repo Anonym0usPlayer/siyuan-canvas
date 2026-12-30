@@ -36,6 +36,33 @@ describe("canvas plugin data", () => {
     })
   })
 
+  it("defaults to automatic external refresh and shows the first-run guide", () => {
+    const data = createDefaultCanvasPluginData()
+
+    expect(data.settings.externalRefreshMode).toBe("auto")
+    expect(data.ui.firstRunGuideDismissed).toBe(false)
+  })
+
+  it("normalizes external refresh mode and first-run guide state", () => {
+    expect(normalizeCanvasPluginData({
+      settings: { externalRefreshMode: "notify" },
+      ui: { firstRunGuideDismissed: true },
+      version: 1,
+    })).toMatchObject({
+      settings: { externalRefreshMode: "notify" },
+      ui: { firstRunGuideDismissed: true },
+    })
+
+    expect(normalizeCanvasPluginData({
+      settings: { externalRefreshMode: "bad" },
+      ui: { firstRunGuideDismissed: "yes" },
+      version: 1,
+    })).toMatchObject({
+      settings: { externalRefreshMode: "auto" },
+      ui: { firstRunGuideDismissed: false },
+    })
+  })
+
   it("deduplicates and caps recent canvas files", () => {
     let data = createDefaultCanvasPluginData()
 
