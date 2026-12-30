@@ -2832,8 +2832,8 @@ html[data-theme-mode="dark"] .stage--presentation-mask::before {
 /* 右下角缩放比例指示器：点击回到 100% */
 .canvas-zoom-indicator {
   position: absolute;
-  right: 16px;
   bottom: 16px;
+  left: 16px;
   z-index: 4;
   display: flex;
   align-items: center;
@@ -2858,7 +2858,4 @@ html[data-theme-mode="dark"] .stage--presentation-mask::before {
     color: var(--b3-theme-primary);
   }
 
-  &--above-minimap {
-    bottom: 152px;
-  }
 }

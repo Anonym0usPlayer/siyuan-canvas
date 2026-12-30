@@ -1595,7 +1595,6 @@
         <button
           type="button"
           class="canvas-zoom-indicator"
-          :class="{ 'canvas-zoom-indicator--above-minimap': showCanvasThumbnails }"
           :title="t('toolbarZoomActual')"
           :aria-label="t('toolbarZoomActual')"
           data-testid="zoom-indicator"
