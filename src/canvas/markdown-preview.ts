@@ -23,51 +23,12 @@ export {
   type SanitizedImageTag,
 } from "@/canvas/markdown-sanitize"
 
-const HEADING_PATTERN = /^(#{1,6})\s+/
-
-export const MARKDOWN_PREVIEW_TEXT_LIMIT = 1200
 
 function restorePlaceholders(value: string, prefix: string, placeholders: string[]): string {
   return placeholders.reduce(
     (current, html, index) => current.replaceAll(`%%${prefix}_${index}%%`, html),
     value,
   )
-}
-
-export function truncateMarkdownPreviewSource(markdown: string, limit = MARKDOWN_PREVIEW_TEXT_LIMIT): string {
-  const normalized = sanitizeMarkdownPreviewSource(markdown)
-  if (normalized.length <= limit) {
-    return normalized
-  }
-
-  return `${normalized.slice(0, limit).trimEnd()}…`
-}
-
-export function extractHeadingSectionMarkdown(markdown: string, limit = MARKDOWN_PREVIEW_TEXT_LIMIT): string {
-  const normalized = sanitizeMarkdownPreviewSource(markdown)
-  if (!normalized) {
-    return ""
-  }
-
-  const lines = normalized.split("\n")
-  const firstHeadingIndex = lines.findIndex((line) => HEADING_PATTERN.test(line.trim()))
-  if (firstHeadingIndex < 0) {
-    return truncateMarkdownPreviewSource(normalized, limit)
-  }
-
-  const headingLevel = lines[firstHeadingIndex]!.trim().match(HEADING_PATTERN)?.[1].length ?? 6
-  const sectionLines = [lines[firstHeadingIndex]!]
-
-  for (let index = firstHeadingIndex + 1; index < lines.length; index += 1) {
-    const line = lines[index]!
-    const headingMatch = line.trim().match(HEADING_PATTERN)
-    if (headingMatch && headingMatch[1].length <= headingLevel) {
-      break
-    }
-    sectionLines.push(line)
-  }
-
-  return truncateMarkdownPreviewSource(sectionLines.join("\n"), limit)
 }
 
 export interface MarkdownHeadingBlock {

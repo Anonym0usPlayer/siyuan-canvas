@@ -3288,15 +3288,6 @@ function handleFileCardPreviewImageError(node: CanvasNode, event: Event) {
   }
 }
 
-function getFilePickerResults() {
-  return [
-    ...editor.filePickerDialog.groups.blocks,
-    ...editor.filePickerDialog.groups.documents,
-    ...editor.filePickerDialog.groups.canvases,
-    ...editor.filePickerDialog.groups.images,
-  ]
-}
-
 type FilePickerKind = "block" | "canvas" | "document" | "image" | "query"
 
 function getFilePickerGroups() {

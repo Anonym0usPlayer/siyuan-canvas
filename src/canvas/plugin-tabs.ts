@@ -10,10 +10,7 @@ import {
   openTab,
 } from "siyuan"
 import { getCanvasFileName } from "@/canvas/use-canvas-editor-shared"
-import {
-  CANVAS_TAB_ICON_BODY,
-  CANVAS_TAB_ICON_ID,
-} from "@/icons"
+import { CANVAS_TAB_ICON_ID } from "@/icons"
 import {
   mountCanvasApp,
   unmountCanvasApp,
@@ -21,12 +18,6 @@ import {
 
 export const CANVAS_EDITOR_TAB_TYPE = "-canvas-editor"
 export { CANVAS_TAB_ICON_ID }
-
-/**
- * @deprecated 历史导出，新代码请改用 `@/icons` 中的 `CANVAS_TAB_ICON_BODY`。
- * 保留是为了兼容下游可能直接 import 此符号的代码。
- */
-export const CANVAS_TAB_ICON_SVG = CANVAS_TAB_ICON_BODY
 
 function isMobileFrontend(): boolean {
   const frontend = getFrontend()

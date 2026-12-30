@@ -946,7 +946,6 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
 </template>
 
 <style scoped lang="scss">
-@use "./markdown-preview";
 
 .canvas-markdown-editor {
   position: relative;

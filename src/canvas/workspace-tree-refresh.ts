@@ -7,7 +7,6 @@
  * 这里把「事件驱动 + 兜底轮询 + 窗口回焦」三种触发合并成一条去抖/节流的刷新流水线。
  */
 
-export const WORKSPACE_TREE_CHANGED_EVENT = "siyuan-canvas-workspace-files-changed"
 
 /** 纯内容编辑类指令，与文件目录无关，直接忽略以免频繁刷新。 */
 const IGNORED_WS_COMMANDS = new Set([

@@ -19,7 +19,6 @@ export const CANVAS_MCP_SERVER_NAME = "Canvas"
 
 const POSIX_LAUNCHER = "mcp/start.sh"
 const WINDOWS_LAUNCHER = "mcp/start.cmd"
-const SERVER_SCRIPT = "mcp/server.mjs"
 
 export interface CanvasMcpServerEntry {
   id: string
@@ -131,12 +130,6 @@ export function buildCanvasMcpServerEntry(context: CanvasMcpRegistrationContext)
     env: { SIYUAN_CANVAS_ROOT: canvasRoot },
     timeout: 30,
   }
-}
-
-export function canvasMcpServerScriptPath(context: CanvasMcpRegistrationContext): string {
-  const platform = context.platform ?? detectCanvasMcpPlatform()
-  const separator = platform === "windows" ? "\\" : "/"
-  return `${canvasMcpPluginDir(context)}${separator}${SERVER_SCRIPT.replace(/\//g, separator)}`
 }
 
 export function findCanvasMcpServer(servers: unknown): CanvasMcpServerEntry | undefined {

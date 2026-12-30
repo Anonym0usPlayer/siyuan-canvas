@@ -1,9 +1,6 @@
 import type { CanvasNodeLayoutAction } from '@/canvas/types'
 import type { CanvasI18nTranslator } from '@/canvas/use-canvas-editor-shared'
-import {
-  CanvasIcon,
-  type CanvasIconName,
-} from '@/components/canvas/canvas-icon'
+import type { CanvasIconName } from '@/components/canvas/canvas-icon'
 
 export type SelectionToolbarIconName = CanvasIconName
 
@@ -47,4 +44,3 @@ export const SELECTION_LAYOUT_ICON_NAMES: Record<CanvasNodeLayoutAction, Selecti
   'top-align': 'top-align',
 }
 
-export const SelectionToolbarIcon = CanvasIcon
