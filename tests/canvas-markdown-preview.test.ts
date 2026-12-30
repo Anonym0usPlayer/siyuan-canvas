@@ -9,6 +9,14 @@ import {
 } from "@/canvas/markdown-preview"
 
 describe("canvas markdown preview", () => {
+  it("按 4 空格缩进渲染出多级列表", () => {
+    const html = renderMarkdownPreview("- 一级\n    - 二级\n        - 三级")
+    expect(html).toContain("一级")
+    expect((html.match(/<ul>/g) || []).length).toBe(3)
+    expect(html).toContain("二级")
+    expect(html).toContain("三级")
+  })
+
   it("renders basic markdown blocks and inline styles", () => {
     const html = renderMarkdownPreview(`# Title
 

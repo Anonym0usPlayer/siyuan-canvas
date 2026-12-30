@@ -334,7 +334,7 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
-  it("Tab 给列表项加两个空格缩进", async () => {
+  it("Tab 给列表项加四个空格缩进", async () => {
     const wrapper = await mountEditor("- 甲\n- 乙")
     await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
     const textarea = wrapper.find("textarea")
@@ -344,8 +344,8 @@ describe("CanvasMarkdownEditor", () => {
     await nextTick()
     await nextTick()
     const next = wrapper.find("textarea").element as HTMLTextAreaElement
-    expect(next.value).toBe("  - 甲\n- 乙")
-    expect(next.selectionStart).toBe(4)
+    expect(next.value).toBe("    - 甲\n- 乙")
+    expect(next.selectionStart).toBe(6)
     wrapper.unmount()
   })
 
@@ -383,7 +383,7 @@ describe("CanvasMarkdownEditor", () => {
     await textarea.trigger("keydown", { key: "Tab" })
     await nextTick()
     await nextTick()
-    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("  code")
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("    code")
     wrapper.unmount()
   })
 
@@ -573,30 +573,35 @@ describe("CanvasMarkdownEditor 输入体验", () => {
     wrapper.unmount()
   })
 
-  it("列表项回车自动续写标记", async () => {
+  it("列表项回车在同一块里续写下一项，便于用 Tab 建多级列表", async () => {
     const wrapper = await mountEditor("- 甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
     const textarea = wrapper.find("textarea")
-    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(3, 3)
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(4, 4)
     await textarea.trigger("keydown", { key: "Enter" })
 
     const next = wrapper.find("textarea").element as HTMLTextAreaElement
-    expect(next.value).toBe("- ")
-    expect(next.selectionStart).toBe(2)
+    expect(next.value).toBe("- 甲\n- ")
+    expect(next.selectionStart).toBe(6)
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it("空列表项再回车退出列表", async () => {
+  it("空列表项再回车退出列表，落到新的普通段落", async () => {
     const wrapper = await mountEditor("- 甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
     const textarea = wrapper.find("textarea")
-    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(3, 3)
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(4, 4)
     await textarea.trigger("keydown", { key: "Enter" })
+    await nextTick()
     await wrapper.find("textarea").trigger("keydown", { key: "Enter" })
+    await nextTick()
 
-    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
-    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].text()).toContain("甲")
-    expect(wrapper.find("textarea").exists()).toBe(false)
+    const blocks = wrapper.findAll('[data-testid="canvas-markdown-block"]')
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].text()).toContain("甲")
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("")
     wrapper.unmount()
   })
 

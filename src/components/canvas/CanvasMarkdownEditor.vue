@@ -421,19 +421,39 @@ function insertBlockAfterCurrent() {
     return
   }
 
-  // 空列表项/空引用行按 Enter：清掉标记退出结构
+  // 列表/引用的续写留在同一块里，这样 Tab 缩进才能形成真正的多级列表
+  if (action.kind === "continuation") {
+    const tail = draft.value.slice(end).replace(/^\s+/u, "")
+    const insert = `\n${action.prefix}`
+    draft.value = `${draft.value.slice(0, start)}${insert}${tail}`
+    restoreCaret(start + insert.length)
+    return
+  }
+
+  // 空列表项/空引用行按 Enter：清掉标记并换到新的一段，用来退出列表
   if (action.kind === "exit-marker") {
-    if (action.remaining.trim() === "") {
-      const next = [...localBlocks.value]
-      next.splice(index, 1)
-      localBlocks.value = next
-      editingIndex.value = -1
+    const value = draft.value
+    const lineStart = value.lastIndexOf("\n", Math.max(start - 1, 0)) + 1
+    const breakAt = value.indexOf("\n", start)
+    const lineEnd = breakAt === -1 ? value.length : breakAt
+    const head = value.slice(0, lineStart).replace(/\s+$/u, "")
+    const tail = (breakAt === -1 ? "" : value.slice(breakAt + 1)).replace(/^\s+/u, "")
+
+    // 块里只剩这个空标记时，原地退化成普通段落
+    if (head === "" && tail === "") {
       draft.value = ""
-      emitValue(next)
+      restoreCaret(0)
       return
     }
-    draft.value = action.remaining
-    restoreCaret(action.remaining.length)
+
+    const next = [...localBlocks.value]
+    next[index] = head
+    next.splice(index + 1, 0, tail)
+    localBlocks.value = next
+    editingIndex.value = index + 1
+    draft.value = tail
+    emitValue(next)
+    focusTextarea(tail.length)
     return
   }
 
@@ -442,11 +462,11 @@ function insertBlockAfterCurrent() {
   // 有选区时拆块要丢掉选中内容，否则被选文字会同时留在前后两块里
   const tail = draft.value.slice(end).replace(/^\s+/u, "")
   // 已经是一个空块时不再继续拆，避免连续回车堆出多个空行
-  if (head === "" && tail === "" && action.kind !== "continuation") {
+  if (head === "" && tail === "") {
     return
   }
 
-  const nextBlock = action.kind === "continuation" && tail === "" ? action.prefix : tail
+  const nextBlock = tail
   const next = [...localBlocks.value]
   next[index] = head
   next.splice(index + 1, 0, nextBlock)
@@ -456,7 +476,7 @@ function insertBlockAfterCurrent() {
   draft.value = nextBlock
   emitValue(next)
   // 续写列表时把光标放到新标记之后，其余情况落在拆分位置
-  focusTextarea(action.kind === "continuation" && tail === "" ? nextBlock.length : 0)
+  focusTextarea(0)
 }
 
 function handleBlockClick(index: number, event?: MouseEvent) {
@@ -585,7 +605,7 @@ function navigateAcrossBlocks(event: KeyboardEvent): boolean {
   return true
 }
 
-/** Tab / Shift+Tab：列表项按 2 个空格增减缩进，代码块内插入两个空格，其余情况只吃掉按键避免焦点跳走。 */
+/** Tab / Shift+Tab：列表项按 4 个空格增减缩进，代码块内插入两个空格，其余情况只吃掉按键避免焦点跳走。 */
 function adjustIndentation(event: KeyboardEvent) {
   const element = event.target as HTMLTextAreaElement
   const value = element.value
@@ -595,8 +615,8 @@ function adjustIndentation(event: KeyboardEvent) {
     if (event.shiftKey) {
       return
     }
-    draft.value = `${value.slice(0, caret)}  ${value.slice(caret)}`
-    focusTextarea(caret + 2)
+    draft.value = `${value.slice(0, caret)}    ${value.slice(caret)}`
+    focusTextarea(caret + 4)
     return
   }
 
@@ -614,14 +634,14 @@ function adjustIndentation(event: KeyboardEvent) {
     if (indent === 0) {
       return
     }
-    const remove = Math.min(2, indent)
+    const remove = Math.min(4, indent)
     draft.value = value.slice(0, lineStart) + value.slice(lineStart + remove)
     focusTextarea(Math.max(lineStart, caret - remove))
     return
   }
 
-  draft.value = `${value.slice(0, lineStart)}  ${value.slice(lineStart)}`
-  focusTextarea(caret + 2)
+  draft.value = `${value.slice(0, lineStart)}    ${value.slice(lineStart)}`
+  focusTextarea(caret + 4)
 }
 
 function handleKeydown(event: KeyboardEvent) {
