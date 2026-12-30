@@ -283,8 +283,6 @@
   "helpActionBlockEnter": "Split a new paragraph at the caret",
   "helpShortcutBlockShiftEnter": "Shift + Enter (in a card)",
   "helpActionBlockShiftEnter": "Line break inside the same paragraph",
-  "helpShortcutBlockWholeCard": "Ctrl / Cmd + E (in a card)",
-  "helpActionBlockWholeCard": "Edit the whole card as source / back to blocks",
   "helpShortcutBlockEscape": "Esc (while editing a card)",
   "helpActionBlockEscape": "Discard this edit and leave editing",
   "helpShortcutBlockShiftClick": "Shift + click another paragraph",

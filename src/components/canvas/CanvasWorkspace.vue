@@ -425,12 +425,12 @@
             >
               <template v-if="shouldRenderNodeContent(node)">
                 <template v-if="node.type === 'text'">
-                <CanvasMarkdownEditor
+                <textarea
                   v-if="editingNodeId === node.id"
                   :ref="setEditingTextareaRef"
                   v-model="editingMarkdown"
-                  :render="renderCanvasMarkdownHtml"
-                  @finish="commitTextNodeEditing"
+                  class="canvas-node__editor"
+                  @blur="commitTextNodeEditing"
                 />
                 <div
                   v-else
@@ -1736,7 +1736,6 @@ import {
 import CanvasCommandPalette from "@/components/canvas/CanvasCommandPalette.vue"
 import { openHelpDialog } from "@/canvas/help-dialog"
 import CanvasFileCard from "@/components/canvas/CanvasFileCard.vue"
-import CanvasMarkdownEditor from "@/components/canvas/CanvasMarkdownEditor.vue"
 import CanvasMinimap from "@/components/canvas/CanvasMinimap.vue"
 import CanvasPresentationController from "@/components/canvas/CanvasPresentationController.vue"
 import CanvasPngExportDialog from "@/components/canvas/CanvasPngExportDialog.vue"
@@ -2996,7 +2995,6 @@ function showHelpDialog() {
     { key: t("helpShortcutDragAnchor"), action: t("helpActionDragAnchor") },
     { key: t("helpShortcutBlockEnter"), action: t("helpActionBlockEnter") },
     { key: t("helpShortcutBlockShiftEnter"), action: t("helpActionBlockShiftEnter") },
-    { key: t("helpShortcutBlockWholeCard"), action: t("helpActionBlockWholeCard") },
     { key: t("helpShortcutBlockEscape"), action: t("helpActionBlockEscape") },
     { key: t("helpShortcutBlockShiftClick"), action: t("helpActionBlockShiftClick") },
   ]

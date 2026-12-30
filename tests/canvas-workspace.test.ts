@@ -695,13 +695,12 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
     const textarea = wrapper.find("textarea")
     expect(textarea.exists()).toBe(true)
-    // 块编辑器只把当前块放进 textarea，其余块保持渲染态
-    expect((textarea.element as HTMLTextAreaElement).value).toBe("### 定义")
+    // 编辑态用整块 textarea，内容是节点完整 Markdown
+    expect((textarea.element as HTMLTextAreaElement).value).toContain("### 定义")
 
-    await textarea.setValue("## 已修改")
+    await textarea.setValue("## 已修改\n\n- 从有限的例子中找出规律")
     await textarea.trigger("blur")
 
     expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## 已修改\n\n- 从有限的例子中找出规律")
@@ -724,7 +723,6 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
     const textarea = wrapper.find("textarea")
     await textarea.setValue("https://example.com/new")
     await textarea.trigger("blur")
@@ -2237,13 +2235,12 @@ describe("CanvasWorkspace", () => {
     })
 
     await wrapper.find("[data-testid='selection-toolbar-edit']").trigger("click")
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
 
     const textarea = wrapper.find("textarea")
     expect(textarea.exists()).toBe(true)
-    expect((textarea.element as HTMLTextAreaElement).value).toBe("### 定义")
+    expect((textarea.element as HTMLTextAreaElement).value).toContain("### 定义")
 
-    await textarea.setValue("## Toolbar edit")
+    await textarea.setValue("## Toolbar edit\n\n- 从有限的例子中找出规律")
     await textarea.trigger("blur")
 
     expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## Toolbar edit\n\n- 从有限的例子中找出规律")
@@ -2810,7 +2807,6 @@ describe("CanvasWorkspace", () => {
 
     const nodes = wrapper.findAll(".canvas-node")
     await nodes[0].trigger("dblclick")
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
     const textarea = wrapper.find("textarea")
     await textarea.setValue("typing without blur")
     expect(currentEditor.state.isDirty).toBe(false)

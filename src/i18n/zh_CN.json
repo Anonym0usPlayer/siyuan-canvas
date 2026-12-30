@@ -283,8 +283,6 @@
   "helpActionBlockEnter": "分段：在光标处拆出新段落",
   "helpShortcutBlockShiftEnter": "Shift + Enter（卡片内）",
   "helpActionBlockShiftEnter": "在同一段内换行",
-  "helpShortcutBlockWholeCard": "Ctrl / Cmd + E（卡片内）",
-  "helpActionBlockWholeCard": "整卡编辑（源码模式）/ 回到分块编辑",
   "helpShortcutBlockEscape": "Esc（编辑卡片时）",
   "helpActionBlockEscape": "放弃本次修改并退出编辑",
   "helpShortcutBlockShiftClick": "Shift + 点击其他段落",
