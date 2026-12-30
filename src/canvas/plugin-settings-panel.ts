@@ -18,6 +18,7 @@ import {
   testCanvasAiConnection,
   tryResolveCanvasAiConfig,
 } from "@/canvas/ai-protocol"
+import { resolveWorkspaceDirectory } from "@/canvas/workspace-directory"
 import {
   findCanvasMcpServer,
   readCanvasAiSection,
@@ -870,9 +871,11 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
     createActionElement: () => {
       const { wrapper, row, setBadge } = createAiActionField("aiMcpTools", "mcp-status")
 
-      const resolveContext = () => {
-        const workspaceDir = (window as any).siyuan?.config?.system?.workspaceDir
-        if (typeof workspaceDir !== "string" || !workspaceDir) {
+      // 工作区路径不能只看 window.siyuan.config：该值在部分环境下是空字符串，
+      // 需要按 渲染进程配置 → getConf → getWorkspaces 的顺序兜底。
+      const resolveContext = async () => {
+        const workspaceDir = await resolveWorkspaceDirectory()
+        if (!workspaceDir) {
           return null
         }
         return { canvasDirectory: draft.defaultCanvasDirectory, pluginName, workspaceDir }
@@ -896,7 +899,8 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       }
 
       const refreshStatus = async () => {
-        if (!resolveContext()) {
+        const workspaceContext = await resolveContext()
+        if (!workspaceContext) {
           setBadge(
             t("settingsAiMcpToolsUnavailableShort" as any) || "不可用",
             "error",
@@ -927,7 +931,7 @@ export function openCanvasPluginSettingsPanel(options: CanvasPluginSettingsPanel
       }
 
       const runAction = async (action: "register" | "unregister") => {
-        const context = resolveContext()
+        const context = await resolveContext()
         if (!context) {
           setBadge(
             t("settingsAiMcpToolsUnavailableShort" as any) || "不可用",
