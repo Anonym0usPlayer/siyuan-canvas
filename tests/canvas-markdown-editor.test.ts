@@ -22,6 +22,21 @@ async function mountEditor(markdown: string) {
   return wrapper
 }
 
+/** 点进某一块里的某一行，返回该行的编辑框（其余行是渲染态，没有 textarea）。 */
+async function clickLine(
+  wrapper: Awaited<ReturnType<typeof mountEditor>>,
+  blockIndex: number,
+  lineIndex: number,
+) {
+  const block = wrapper.findAll('[data-testid="canvas-markdown-block"]')[blockIndex]
+  if (!block.find("textarea").exists()) {
+    await block.trigger("click")
+  }
+  await block.findAll(".canvas-markdown-editor__line")[lineIndex].trigger("pointerdown")
+  await nextTick()
+  return wrapper.find("textarea")
+}
+
 describe("CanvasMarkdownEditor", () => {
   it("按块渲染 Markdown", async () => {
     const wrapper = await mountEditor("甲\n\n乙")
@@ -185,23 +200,41 @@ describe("CanvasMarkdownEditor", () => {
 
   it("方向键跨块：多行块内↓落到下一行，块首↑不吞事件", async () => {
     const wrapper = await mountEditor("甲一\n甲二\n甲三\n\n乙")
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    let textarea = wrapper.find("textarea").element as HTMLTextAreaElement
-    textarea.focus()
-    textarea.setSelectionRange(2, 2)
-    await wrapper.find("textarea").trigger("keydown", { key: "ArrowDown" })
+    let textarea = await clickLine(wrapper, 0, 0)
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(2, 2)
+    await textarea.trigger("keydown", { key: "ArrowDown" })
     await nextTick()
     expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
-    expect((wrapper.findAll("textarea")[1].element as HTMLTextAreaElement).value).toBe("甲二")
+    // 同一时刻只有一个编辑框，活动行切到第二行
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲二")
 
-    const first = wrapper.findAll('[data-testid="canvas-markdown-block"]')[0]
-    await first.trigger("click")
-    textarea = wrapper.findAll("textarea")[0].element as HTMLTextAreaElement
-    textarea.focus()
-    textarea.setSelectionRange(0, 0)
+    textarea = await clickLine(wrapper, 0, 0)
+    const area = textarea.element as HTMLTextAreaElement
+    area.focus()
+    area.setSelectionRange(0, 0)
     const event = new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
-    textarea.dispatchEvent(event)
+    area.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("只有当前行是编辑框，其余行按预览渲染（标记不显示）", async () => {
+    const wrapper = await mountEditor("- 甲\n- 乙")
+    await clickLine(wrapper, 0, 0)
+    const block = wrapper.findAll('[data-testid="canvas-markdown-block"]')[0]
+    expect(block.findAll("textarea")).toHaveLength(1)
+    const rendered = block.findAll(".canvas-markdown-editor__line-render")
+    expect(rendered).toHaveLength(1)
+    expect(rendered[0].text()).toBe("- 乙")
+    wrapper.unmount()
+  })
+
+  it("点另一行切换活动行，编辑框换成那一行", async () => {
+    const wrapper = await mountEditor("甲一\n甲二")
+    await clickLine(wrapper, 0, 0)
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲一")
+    await clickLine(wrapper, 0, 1)
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲二")
     wrapper.unmount()
   })
 
@@ -339,8 +372,7 @@ describe("CanvasMarkdownEditor", () => {
 
   it("Tab 给列表项加四个空格缩进", async () => {
     const wrapper = await mountEditor("- 甲\n- 乙")
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    const textarea = wrapper.find("textarea")
+    const textarea = await clickLine(wrapper, 0, 0)
     const el = textarea.element as HTMLTextAreaElement
     el.focus()
     el.setSelectionRange(2, 2)
@@ -348,25 +380,24 @@ describe("CanvasMarkdownEditor", () => {
     await nextTick()
     await nextTick()
     // 缩进收进行模型：正文不再带 4 个空格，位移由行级 margin 表现
-    expect((wrapper.findAll("textarea")[0].element as HTMLTextAreaElement).value).toBe("- 甲")
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("- 甲")
     expect((wrapper.findAll(".canvas-markdown-editor__line")[0].element as HTMLElement).style.marginLeft).toBe("22px")
-    await wrapper.findAll("textarea")[0].trigger("blur")
+    await wrapper.find("textarea").trigger("blur")
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["    - 甲\n- 乙"])
     wrapper.unmount()
   })
 
   it("Shift+Tab 把嵌套列表项退回一级", async () => {
     const wrapper = await mountEditor("  - 甲\n- 乙")
-    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
-    const textarea = wrapper.find("textarea")
+    const textarea = await clickLine(wrapper, 0, 0)
     ;(textarea.element as HTMLTextAreaElement).focus()
     ;(textarea.element as HTMLTextAreaElement).setSelectionRange(4, 4)
     await textarea.trigger("keydown", { key: "Tab", shiftKey: true })
     await nextTick()
     await nextTick()
-    expect((wrapper.findAll("textarea")[0].element as HTMLTextAreaElement).value).toBe("- 甲")
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("- 甲")
     expect((wrapper.findAll(".canvas-markdown-editor__line")[0].element as HTMLElement).style.marginLeft).toBe("")
-    await wrapper.findAll("textarea")[0].trigger("blur")
+    await wrapper.find("textarea").trigger("blur")
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["- 甲\n- 乙"])
     wrapper.unmount()
   })
@@ -583,13 +614,12 @@ describe("CanvasMarkdownEditor 输入体验", () => {
 
   it("列表项回车在同一块里续写下一项，便于用 Tab 建多级列表", async () => {
     const wrapper = await mountEditor("- 甲")
-    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
-    const textarea = wrapper.find("textarea")
+    const textarea = await clickLine(wrapper, 0, 0)
     ;(textarea.element as HTMLTextAreaElement).setSelectionRange(4, 4)
     await textarea.trigger("keydown", { key: "Enter" })
 
     expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
-    expect((wrapper.findAll("textarea")[1].element as HTMLTextAreaElement).value).toBe("- ")
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("- ")
     wrapper.unmount()
   })
 

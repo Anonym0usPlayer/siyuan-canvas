@@ -208,6 +208,43 @@ function blockHtml(markdown: string): string {
   return props.render(markdown)
 }
 
+/** 一行 Markdown 的源码：缩进 + 标记 + 正文。 */
+function lineMarkdown(line: MarkdownLine): string {
+  return `${" ".repeat(line.indent)}${line.text}`
+}
+
+/** 非当前行直接走预览渲染，标记（#、-、1.、>）由渲染器吃掉，编辑态看起来就是预览态。 */
+function renderLineHtml(line: MarkdownLine): string {
+  return props.render(lineMarkdown(line))
+}
+
+/** 行首标记长度：把渲染后正文里的字符偏移换算回源码偏移时要用。 */
+const LINE_MARKER_PATTERN = /^(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|>\s+)/
+
+function lineMarkerLength(text: string): number {
+  const matched = LINE_MARKER_PATTERN.exec(text)
+  return matched ? matched[0].length : 0
+}
+
+/** 点击渲染出来的那一行时，用点击坐标换算出正文里的字符偏移。 */
+function caretOffsetFromPoint(lineElement: HTMLElement, x: number, y: number): number | null {
+  const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }
+  const range = doc.caretRangeFromPoint?.(x, y)
+  if (!range || !lineElement.contains(range.startContainer)) {
+    return null
+  }
+  let total = 0
+  const walker = document.createTreeWalker(lineElement, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    if (node === range.startContainer) {
+      return total + range.startOffset
+    }
+    total += node.data.length
+  }
+  return null
+}
+
 /** 取当前仍挂在文档里的行文本框：优先焦点所在的那一行。 */
 function currentTextarea(): HTMLTextAreaElement | undefined {
   const focused = document.activeElement
@@ -251,12 +288,17 @@ onUpdated(() => {
   const target = pendingCaret
   pendingCaret = null
   const position = fromAbsoluteOffset(draft.value, target)
+  // 当前行换了：先让 Vue 把那一行换回 textarea，再落光标
+  if (activeLine.value !== position.index) {
+    activeLine.value = position.index
+    pendingCaret = target
+    return
+  }
   const element = lineNode(position.index)
   if (!element?.isConnected) {
     return
   }
   element.focus()
-  activeLine.value = position.index
   element.setSelectionRange(position.offset, position.offset)
   autoSizeTextarea(element)
 })
@@ -265,9 +307,12 @@ onUpdated(() => {
 function focusTextarea(caret?: number | "start" | "end", index = editingIndex.value) {
   const target = caret === "start" ? 0 : caret === "end" || caret === undefined ? draft.value.length : caret
   pendingCaret = target
+  const initial = fromAbsoluteOffset(draft.value, target)
+  activeLine.value = initial.index
   void nextTick(() => {
     const target = caret === "start" ? 0 : caret === "end" || caret === undefined ? draft.value.length : caret
     const position = fromAbsoluteOffset(draft.value, target)
+    activeLine.value = position.index
     const element = lineNode(position.index) ?? firstLineNode()
     if (!element) {
       return
@@ -619,6 +664,25 @@ function handleBlockClick(index: number, event?: MouseEvent) {
   startEdit(index)
 }
 
+/** 编辑态下点另一行：先把活动行切过去（pointerdown 早于 blur，能挡住误退出）。 */
+function handleLinesPointerDown(event: PointerEvent) {
+  const target = event.target as HTMLElement | null
+  const lineElement = target?.closest<HTMLElement>("[data-line-index]")
+  if (!lineElement) {
+    return
+  }
+  const lineIndex = Number(lineElement.dataset.lineIndex)
+  if (!Number.isInteger(lineIndex) || lineIndex === activeLine.value) {
+    return
+  }
+  const line = draftLines.value[lineIndex]
+  const bodyOffset = caretOffsetFromPoint(lineElement, event.clientX, event.clientY)
+  const caret = line && bodyOffset !== null
+    ? Math.min(line.text.length, lineMarkerLength(line.text) + bodyOffset)
+    : "end"
+  focusLine(lineIndex, caret)
+}
+
 /** 点击卡片下方空白：在末尾续写一个新块（刚用点空隙退出编辑的同一手势不触发）。 */
 function handleRootClick(event: MouseEvent) {
   if (mode.value !== "blocks" || editingIndex.value >= 0) {
@@ -761,7 +825,8 @@ function navigateAcrossBlocks(event: KeyboardEvent): boolean {
 }
 
 /** 光标落到同一块内的某一行。 */
-function focusLine(index: number, caret: "start" | "end" = "end") {
+function focusLine(index: number, caret: number | "start" | "end" = "end") {
+  activeLine.value = index
   void nextTick(() => {
     const node = lineNode(index)
     if (!node?.isConnected) {
@@ -769,8 +834,7 @@ function focusLine(index: number, caret: "start" | "end" = "end") {
     }
     autoSizeTextarea(node)
     node.focus()
-    activeLine.value = index
-    const offset = caret === "start" ? 0 : node.value.length
+    const offset = caret === "start" ? 0 : caret === "end" ? node.value.length : Math.min(caret, node.value.length)
     node.setSelectionRange(offset, offset)
   })
 }
@@ -960,6 +1024,11 @@ function handleTextareaBlur(index: number, event?: FocusEvent) {
   if (index !== editingIndex.value) {
     return
   }
+  // 块内切到另一行时旧控件会被换掉并补发 blur，此时活动行已经指向新行，直接忽略
+  const blurLine = (event?.target as HTMLElement | null)?.closest<HTMLElement>("[data-line-index]")
+  if (blurLine && Number(blurLine.dataset.lineIndex) !== activeLine.value) {
+    return
+  }
   // 同一块内换行也会触发 blur，焦点仍留在编辑器里时不提交
   const next = event?.relatedTarget
   if (next instanceof HTMLElement && rootRef.value?.contains(next)) {
@@ -1094,7 +1163,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
       >
         {{ placeholder || "点击输入" }}
       </button>
-      <div v-if="editingIndex === 0" class="canvas-markdown-editor__lines">
+      <div v-if="editingIndex === 0" class="canvas-markdown-editor__lines" @pointerdown="handleLinesPointerDown">
         <div
           v-for="(line, lineIndex) in draftLines"
           :key="lineIndex"
@@ -1104,6 +1173,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
           :data-line-index="lineIndex"
         >
           <textarea
+            v-if="lineIndex === activeLine"
             :ref="(element) => setLineRef(element, lineIndex)"
             :value="line.text"
             class="canvas-markdown-editor__textarea"
@@ -1118,6 +1188,11 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
             @paste="handlePaste"
             @input="onLineInput($event, lineIndex)"
             @keydown="handleKeydown"
+          />
+          <div
+            v-else
+            class="canvas-markdown-editor__line-render markdown-preview"
+            v-html="renderLineHtml(line)"
           />
         </div>
       </div>
@@ -1137,6 +1212,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
           v-if="editingIndex === index"
           class="canvas-markdown-editor__lines"
           :class="{ 'canvas-markdown-editor__lines--code': editingCodeBlock }"
+          @pointerdown="handleLinesPointerDown"
         >
           <div
             v-for="(line, lineIndex) in draftLines"
@@ -1147,6 +1223,7 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
             :data-line-index="lineIndex"
           >
             <textarea
+              v-if="editingCodeBlock || lineIndex === activeLine"
               :ref="(element) => setLineRef(element, lineIndex)"
               :value="line.text"
               class="canvas-markdown-editor__textarea"
@@ -1160,6 +1237,11 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
               @paste="handlePaste"
               @input="onLineInput($event, lineIndex)"
               @keydown="handleKeydown"
+            />
+            <div
+              v-else
+              class="canvas-markdown-editor__line-render markdown-preview"
+              v-html="renderLineHtml(line)"
             />
           </div>
         </div>
@@ -1311,6 +1393,23 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, switchToB
 
 .canvas-markdown-editor__line {
   display: block;
+}
+
+/* 非当前行走预览渲染：块级元素的外边距会撑乱行距，这里统一清零，位置交给行容器 */
+/* v-html 内容不带 scoped 标记，必须用 :deep 才能压住渲染器自带的外边距 */
+.canvas-markdown-editor__line-render :deep(> *) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.canvas-markdown-editor__line-render :deep(> * > li) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.canvas-markdown-editor__line-render :deep(> ul),
+.canvas-markdown-editor__line-render :deep(> ol) {
+  padding-left: 22px;
 }
 
 /* 渲染态 li 自带 4px 下间距，行容器补上同样的间距，逐项位置才对得上 */
