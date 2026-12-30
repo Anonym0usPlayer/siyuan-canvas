@@ -14,3 +14,5 @@ developer_docs/
 
 *.zip
 package.zip
+# 本地 pnpm store（勿入库）
+.pnpm-store/

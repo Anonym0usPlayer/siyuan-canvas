@@ -246,4 +246,3 @@ export function createQueryNodeRuntime(options: QueryNodeRuntimeOptions) {
   }
 }
 
-export type QueryNodeRuntime = ReturnType<typeof createQueryNodeRuntime>

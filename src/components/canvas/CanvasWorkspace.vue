@@ -425,12 +425,12 @@
             >
               <template v-if="shouldRenderNodeContent(node)">
                 <template v-if="node.type === 'text'">
-                <textarea
+                <CanvasMarkdownEditor
                   v-if="editingNodeId === node.id"
                   :ref="setEditingTextareaRef"
                   v-model="editingMarkdown"
-                  class="canvas-node__editor"
-                  @blur="commitTextNodeEditing"
+                  :render="renderCanvasMarkdownHtml"
+                  @finish="commitTextNodeEditing"
                 />
                 <div
                   v-else
@@ -1735,6 +1735,7 @@ import {
 import CanvasCommandPalette from "@/components/canvas/CanvasCommandPalette.vue"
 import { openHelpDialog } from "@/canvas/help-dialog"
 import CanvasFileCard from "@/components/canvas/CanvasFileCard.vue"
+import CanvasMarkdownEditor from "@/components/canvas/CanvasMarkdownEditor.vue"
 import CanvasMinimap from "@/components/canvas/CanvasMinimap.vue"
 import CanvasPresentationController from "@/components/canvas/CanvasPresentationController.vue"
 import CanvasPngExportDialog from "@/components/canvas/CanvasPngExportDialog.vue"
@@ -3053,6 +3054,17 @@ function renderCanvasGroupLabel(node: CanvasNode) {
   return renderCanvasSearchMarkedText(label, getCanvasTargetDecorations(`node:${node.id}:label`))
 }
 
+function renderCanvasMarkdownHtml(markdown: string) {
+  const html = editor.getRenderedMarkdown(markdown)
+  if (!html.includes("/data/storage/")) {
+    return html
+  }
+  for (const source of collectWorkspaceStorageImages(html)) {
+    void loadTextMarkdownImageBlobUrl(source)
+  }
+  return applyTextMarkdownImageBlobUrls(html)
+}
+
 function renderCanvasTextNodeContent(node: CanvasNode) {
   if (node.type !== "text") {
     return ""
@@ -3062,14 +3074,7 @@ function renderCanvasTextNodeContent(node: CanvasNode) {
   const markdown = decorations.length
     ? markCanvasSearchTextRanges(node.text, decorations)
     : node.text
-  const html = editor.getRenderedMarkdown(markdown)
-  if (!html.includes("/data/storage/")) {
-    return html
-  }
-  for (const source of collectWorkspaceStorageImages(html)) {
-    void loadTextMarkdownImageBlobUrl(source)
-  }
-  return applyTextMarkdownImageBlobUrls(html)
+  return renderCanvasMarkdownHtml(markdown)
 }
 
 function getLinkNodeUrl(node: CanvasNode): string {
@@ -3281,15 +3286,6 @@ function handleFileCardPreviewImageError(node: CanvasNode, event: Event) {
       [candidates[0] || currentSource]: nextSource,
     },
   }
-}
-
-function getFilePickerResults() {
-  return [
-    ...editor.filePickerDialog.groups.blocks,
-    ...editor.filePickerDialog.groups.documents,
-    ...editor.filePickerDialog.groups.canvases,
-    ...editor.filePickerDialog.groups.images,
-  ]
 }
 
 type FilePickerKind = "block" | "canvas" | "document" | "image" | "query"

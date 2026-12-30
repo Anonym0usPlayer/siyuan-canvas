@@ -695,15 +695,17 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    const textarea = wrapper.find(".canvas-node__editor")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
     expect(textarea.exists()).toBe(true)
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(node.text)
+    // 块编辑器只把当前块放进 textarea，其余块保持渲染态
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("### 定义")
 
     await textarea.setValue("## 已修改")
     await textarea.trigger("blur")
 
-    expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## 已修改")
-    expect(wrapper.find(".canvas-node__editor").exists()).toBe(false)
+    expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## 已修改\n\n- 从有限的例子中找出规律")
+    expect(wrapper.find("textarea").exists()).toBe(false)
   })
 
   it("converts a URL-only text card to a link when saving inline edits", async () => {
@@ -722,7 +724,8 @@ describe("CanvasWorkspace", () => {
 
     await wrapper.find(".canvas-node").trigger("dblclick")
 
-    const textarea = wrapper.find(".canvas-node__editor")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
     await textarea.setValue("https://example.com/new")
     await textarea.trigger("blur")
 
@@ -2234,15 +2237,16 @@ describe("CanvasWorkspace", () => {
     })
 
     await wrapper.find("[data-testid='selection-toolbar-edit']").trigger("click")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
 
-    const textarea = wrapper.find(".canvas-node__editor")
+    const textarea = wrapper.find("textarea")
     expect(textarea.exists()).toBe(true)
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(node.text)
+    expect((textarea.element as HTMLTextAreaElement).value).toBe("### 定义")
 
     await textarea.setValue("## Toolbar edit")
     await textarea.trigger("blur")
 
-    expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## Toolbar edit")
+    expect(currentEditor.updateTextNodeContent).toHaveBeenCalledWith(node.id, "## Toolbar edit\n\n- 从有限的例子中找出规律")
   })
 
   it("opens link URL editing from the floating toolbar edit action", async () => {
@@ -2806,7 +2810,8 @@ describe("CanvasWorkspace", () => {
 
     const nodes = wrapper.findAll(".canvas-node")
     await nodes[0].trigger("dblclick")
-    const textarea = wrapper.find(".canvas-node__editor")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea")
     await textarea.setValue("typing without blur")
     expect(currentEditor.state.isDirty).toBe(false)
     await textarea.trigger("blur")

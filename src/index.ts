@@ -56,6 +56,7 @@ import { runCanvasEmbedCommand } from "@/canvas/canvas-embed-command"
 import { canvasMcpServerMatchesContext, findCanvasMcpServer, readCanvasAiSection, registerCanvasMcpTools } from "@/canvas/mcp-tools-register"
 
 import "@/index.scss"
+import "@/components/canvas/markdown-preview.scss"
 
 const pluginInfo = PluginInfoString as { name: string, version: string }
 const STORAGE_KEY = "canvas-plugin-data"

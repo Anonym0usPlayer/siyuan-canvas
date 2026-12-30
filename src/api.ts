@@ -345,12 +345,6 @@ export async function sql(sql: string): Promise<any[]> {
   return request(url, sqldata);
 }
 
-export async function getBlockByID(blockId: string): Promise<Block> {
-  let sqlScript = `select * from blocks where id ='${blockId}'`;
-  let data = await sql(sqlScript);
-  return data[0];
-}
-
 // **************************************** Template ****************************************
 
 export async function render(
