@@ -1060,16 +1060,28 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
   background: var(--canvas-code-bg);
 }
 
+/* 提示条绝对定位在卡片右下角，不参与正文排版，切块时不会把卡片顶高 */
 .canvas-markdown-editor__hint {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 4px;
+  max-width: calc(100% - 8px);
+  padding: 1px 2px 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--b3-theme-background, #ffffff) 82%, transparent);
   font-size: 11px;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--b3-theme-on-surface-light, color-mix(in srgb, var(--canvas-text) 55%, transparent));
   user-select: none;
+  pointer-events: none;
+}
+
+.canvas-markdown-editor__hint-close {
+  pointer-events: auto;
 }
 
 .canvas-markdown-editor__hint-close {
