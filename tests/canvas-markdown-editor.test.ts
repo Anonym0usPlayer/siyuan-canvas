@@ -136,6 +136,72 @@ describe("CanvasMarkdownEditor", () => {
     wrapper.unmount()
   })
 
+  it("方向键跨块：块尾↓跳到下一块开头", async () => {
+    const wrapper = await mountEditor("甲\n\n乙\n\n丙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    const textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    textarea.setSelectionRange(1, 1)
+    await wrapper.find("textarea").trigger("keydown", { key: "ArrowDown" })
+    await nextTick()
+    await nextTick()
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("乙")
+    expect(next.selectionStart).toBe(0)
+    wrapper.unmount()
+  })
+
+  it("方向键跨块：块首↑跳到上一块末尾", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[1].trigger("click")
+    const textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    textarea.setSelectionRange(0, 0)
+    await wrapper.find("textarea").trigger("keydown", { key: "ArrowUp" })
+    await nextTick()
+    await nextTick()
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("甲")
+    expect(next.selectionStart).toBe(1)
+    wrapper.unmount()
+  })
+
+  it("方向键跨块：行首←与行尾→跳到相邻块", async () => {
+    const wrapper = await mountEditor("甲\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    let textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    textarea.setSelectionRange(1, 1)
+    await wrapper.find("textarea").trigger("keydown", { key: "ArrowRight" })
+    await nextTick()
+    await nextTick()
+    textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect([textarea.value, textarea.selectionStart]).toEqual(["乙", 0])
+
+    await wrapper.find("textarea").trigger("keydown", { key: "ArrowLeft" })
+    await nextTick()
+    await nextTick()
+    textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect([textarea.value, textarea.selectionStart]).toEqual(["甲", 1])
+    wrapper.unmount()
+  })
+
+  it("方向键跨块：多行块中间行不跨块，边界处无相邻块时不吞事件", async () => {
+    const wrapper = await mountEditor("甲一\n甲二\n甲三\n\n乙")
+    await wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].trigger("click")
+    let textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    textarea.setSelectionRange(4, 4)
+    await wrapper.find("textarea").trigger("keydown", { key: "ArrowDown" })
+    await nextTick()
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("甲一\n甲二\n甲三")
+
+    const first = wrapper.findAll('[data-testid="canvas-markdown-block"]')[0]
+    await first.trigger("click")
+    textarea = wrapper.find("textarea").element as HTMLTextAreaElement
+    textarea.setSelectionRange(0, 0)
+    const event = new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+    wrapper.find("textarea").element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
+
   it("Escape 放弃修改且不发事件", async () => {
     const wrapper = await mountEditor("甲")
     await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
