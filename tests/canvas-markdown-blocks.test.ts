@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   insertMarkdownBlockAfter,
+  isInsideFenceAt,
   joinMarkdownBlocks,
   replaceMarkdownBlock,
+  resolveBlockEnterAction,
   splitMarkdownBlocks,
 } from "@/canvas/markdown-blocks"
 
@@ -55,5 +57,54 @@ describe("replaceMarkdownBlock / insertMarkdownBlockAfter", () => {
     const result = insertMarkdownBlockAfter(["甲", "乙"], 0)
     expect(result.blocks).toEqual(["甲", "", "乙"])
     expect(result.index).toBe(1)
+  })
+})
+
+describe("isInsideFenceAt", () => {
+  it("未闭合的围栏内返回 true", () => {
+    expect(isInsideFenceAt("```ts\nconst a = 1", 16)).toBe(true)
+  })
+
+  it("围栏闭合之后返回 false", () => {
+    const text = "```\ncode\n```\n后续"
+    expect(isInsideFenceAt(text, text.length)).toBe(false)
+  })
+
+  it("波浪线围栏同样识别", () => {
+    expect(isInsideFenceAt("~~~\nx", 5)).toBe(true)
+  })
+
+  it("普通文本返回 false", () => {
+    expect(isInsideFenceAt("甲乙", 1)).toBe(false)
+  })
+})
+
+describe("resolveBlockEnterAction", () => {
+  it("普通段落返回拆块", () => {
+    expect(resolveBlockEnterAction("甲乙", 1)).toEqual({ kind: "split" })
+  })
+
+  it("代码围栏内返回换行", () => {
+    expect(resolveBlockEnterAction("```\ncode", 8)).toEqual({ kind: "newline" })
+  })
+
+  it("无序列表续写相同标记", () => {
+    expect(resolveBlockEnterAction("- 甲", 3)).toEqual({ kind: "continuation", prefix: "- " })
+  })
+
+  it("有序列表序号自动加一", () => {
+    expect(resolveBlockEnterAction("1. 甲", 4)).toEqual({ kind: "continuation", prefix: "2. " })
+  })
+
+  it("续写保留缩进", () => {
+    expect(resolveBlockEnterAction("  - 甲", 5)).toEqual({ kind: "continuation", prefix: "  - " })
+  })
+
+  it("空列表项回车清掉标记", () => {
+    expect(resolveBlockEnterAction("- 甲\n- ", 6)).toEqual({ kind: "exit-marker", remaining: "- 甲" })
+  })
+
+  it("引用行续写", () => {
+    expect(resolveBlockEnterAction("> 甲", 3)).toEqual({ kind: "continuation", prefix: "> " })
   })
 })

@@ -71,3 +71,78 @@ export function insertMarkdownBlockAfter(blocks: string[], index: number): { blo
   next.splice(index + 1, 0, "")
   return { blocks: next, index: index + 1 }
 }
+
+const LIST_ITEM_PATTERN = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/u
+const QUOTE_PATTERN = /^(\s*)(>\s*)(.*)$/u
+
+/** 光标是否位于未闭合的代码围栏内；围栏里按 Enter 应该换行而不是拆块。 */
+export function isInsideFenceAt(text: string, caret: number): boolean {
+  const before = normalizeMarkdownSource(text).slice(0, Math.max(0, caret)).split("\n")
+  let marker: string | null = null
+  for (const line of before) {
+    const match = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (!match) {
+      continue
+    }
+    const char = match[1].charAt(0)
+    if (marker === null) {
+      marker = char
+    }
+    else if (marker === char) {
+      marker = null
+    }
+  }
+  return marker !== null
+}
+
+export type BlockEnterAction =
+  | { kind: "newline" }
+  | { kind: "continuation", prefix: string }
+  | { kind: "exit-marker", remaining: string }
+  | { kind: "split" }
+
+function nextListMarker(marker: string): string {
+  const ordered = /^(\d{1,9})([.)])$/u.exec(marker)
+  if (!ordered) {
+    return marker
+  }
+  return `${Number(ordered[1]) + 1}${ordered[2]}`
+}
+
+/**
+ * 判断在块内按 Enter 应该做什么。
+ *
+ * - 代码围栏内：换行，避免把代码块拆成两段；
+ * - 列表/引用标记后面没有内容：清掉标记、退出该结构；
+ * - 列表项有内容：新块续写同级标记（有序列表自动加一）；
+ * - 其他情况：普通拆块。
+ */
+export function resolveBlockEnterAction(text: string, caret: number): BlockEnterAction {
+  if (isInsideFenceAt(text, caret)) {
+    return { kind: "newline" }
+  }
+
+  const head = normalizeMarkdownSource(text).slice(0, Math.max(0, caret))
+  const lastLine = head.split("\n").pop() ?? ""
+  const lineStart = head.length - lastLine.length
+
+  const listMatch = LIST_ITEM_PATTERN.exec(lastLine)
+  if (listMatch) {
+    const [, indent, marker, , content] = listMatch
+    if (content.trim() === "") {
+      return { kind: "exit-marker", remaining: head.slice(0, lineStart).replace(/\s+$/u, "") }
+    }
+    return { kind: "continuation", prefix: `${indent}${nextListMarker(marker)} ` }
+  }
+
+  const quoteMatch = QUOTE_PATTERN.exec(lastLine)
+  if (quoteMatch) {
+    const [, indent, , content] = quoteMatch
+    if (content.trim() === "") {
+      return { kind: "exit-marker", remaining: head.slice(0, lineStart).replace(/\s+$/u, "") }
+    }
+    return { kind: "continuation", prefix: `${indent}> ` }
+  }
+
+  return { kind: "split" }
+}

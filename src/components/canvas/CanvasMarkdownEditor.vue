@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue"
 
-import { joinMarkdownBlocks, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
+import { joinMarkdownBlocks, resolveBlockEnterAction, splitMarkdownBlocks } from "@/canvas/markdown-blocks"
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -32,6 +32,23 @@ let pendingBlockIndex = -1
 let switchingMode = false
 // 连续两次 Ctrl+A 才升级为整卡全选，避免影响块内普通全选
 let lastSelectAllAt = 0
+// 输入法组合态：中文/日文确认候选词的那个 Enter 不能当成拆块
+const composing = ref(false)
+let compositionEndedAt = 0
+
+function handleCompositionStart() {
+  composing.value = true
+}
+
+function handleCompositionEnd() {
+  composing.value = false
+  compositionEndedAt = Date.now()
+}
+
+function isImePending(event: KeyboardEvent): boolean {
+  // 部分浏览器在组合态下只把 keyCode 报成 229，isComposing 仍是 false
+  return event.isComposing || composing.value || event.keyCode === 229 || Date.now() - compositionEndedAt < 80
+}
 
 watch(
   () => props.modelValue,
@@ -205,7 +222,12 @@ function handleSourceBlur() {
 }
 
 function handleSourceKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
+  if (isImePending(event)) {
+    return
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    event.preventDefault()
+    finish()
     return
   }
   if (event.key === "Escape") {
@@ -224,6 +246,32 @@ function handleSourceKeydown(event: KeyboardEvent) {
   }
 }
 
+/** 在块内插入一个换行（代码围栏内、Shift+Enter 之外的 Enter 场景）。 */
+function insertPlainNewline(start: number, end: number) {
+  draft.value = draft.value.slice(0, start) + "\n" + draft.value.slice(end)
+  const caret = start + 1
+  void nextTick(() => {
+    const target = textareaRef.value
+    if (!target) {
+      return
+    }
+    autoSizeTextarea(target)
+    target.setSelectionRange(caret, caret)
+  })
+}
+
+/** 把编辑区光标放到指定位置，并重新计算高度。 */
+function restoreCaret(caret: number) {
+  void nextTick(() => {
+    const target = textareaRef.value
+    if (!target) {
+      return
+    }
+    autoSizeTextarea(target)
+    target.setSelectionRange(caret, caret)
+  })
+}
+
 function insertBlockAfterCurrent() {
   const index = editingIndex.value
   if (index < 0) {
@@ -231,24 +279,61 @@ function insertBlockAfterCurrent() {
   }
 
   const element = textareaRef.value
-  const caret = element ? element.selectionStart : draft.value.length
-  const head = draft.value.slice(0, caret).replace(/\s+$/u, "")
-  const tail = draft.value.slice(caret).replace(/^\s+/u, "")
-  // 已经是一个空块时不再继续拆，避免连续回车堆出多个空行
-  if (head === "" && tail === "") {
+  const start = element ? element.selectionStart : draft.value.length
+  const end = element ? element.selectionEnd : draft.value.length
+  const action = resolveBlockEnterAction(draft.value, start)
+
+  // 代码围栏里按 Enter 只换行，否则会把代码块拆成两个块
+  if (action.kind === "newline") {
+    insertPlainNewline(start, end)
     return
   }
 
+  // 空列表项/空引用行按 Enter：清掉标记退出结构
+  if (action.kind === "exit-marker") {
+    if (action.remaining.trim() === "") {
+      const next = [...localBlocks.value]
+      next.splice(index, 1)
+      localBlocks.value = next
+      editingIndex.value = -1
+      draft.value = ""
+      emitValue(next)
+      return
+    }
+    draft.value = action.remaining
+    restoreCaret(action.remaining.length)
+    return
+  }
+
+  const rawHead = draft.value.slice(0, start)
+  const head = rawHead.replace(/\s+$/u, "")
+  // 有选区时拆块要丢掉选中内容，否则被选文字会同时留在前后两块里
+  const tail = draft.value.slice(end).replace(/^\s+/u, "")
+  // 已经是一个空块时不再继续拆，避免连续回车堆出多个空行
+  if (head === "" && tail === "" && action.kind !== "continuation") {
+    return
+  }
+
+  const nextBlock = action.kind === "continuation" && tail === "" ? action.prefix : tail
   const next = [...localBlocks.value]
   next[index] = head
-  next.splice(index + 1, 0, tail)
+  next.splice(index + 1, 0, nextBlock)
 
   localBlocks.value = next
   editingIndex.value = index + 1
-  draft.value = tail
+  draft.value = nextBlock
   emitValue(next)
-  // 光标落在新块开头（即拆分位置），而不是末尾
-  focusTextarea(0)
+  // 续写列表时把光标放到新标记之后，其余情况落在拆分位置
+  focusTextarea(action.kind === "continuation" && tail === "" ? nextBlock.length : 0)
+}
+
+function handleBlockClick(index: number) {
+  // 在预览态拖选文字时不进入编辑，否则选区会被 textarea 抢走、复制不了
+  const selected = window.getSelection()?.toString() ?? ""
+  if (selected.trim() !== "") {
+    return
+  }
+  startEdit(index)
 }
 
 /** 粘贴：多段内容按空行拆成多个块，单段内容就地插入。 */
@@ -293,7 +378,13 @@ function handlePaste(event: ClipboardEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
+  if (isImePending(event)) {
+    return
+  }
+
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    event.preventDefault()
+    finish()
     return
   }
 
@@ -476,6 +567,8 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
       class="canvas-markdown-editor__source"
       spellcheck="false"
       @blur="handleSourceBlur"
+      @compositionstart="handleCompositionStart"
+      @compositionend="handleCompositionEnd"
       @input="autoSizeSource(($event.target as HTMLTextAreaElement))"
       @keydown="handleSourceKeydown"
     />
@@ -494,7 +587,12 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         :ref="setTextareaRef"
         v-model="draft"
         class="canvas-markdown-editor__textarea"
+        spellcheck="false"
+        :placeholder="placeholder || '输入内容'"
         @blur="handleTextareaBlur(0)"
+        @compositionstart="handleCompositionStart"
+        @compositionend="handleCompositionEnd"
+        @paste="handlePaste"
         @input="autoSizeTextarea(($event.target as HTMLTextAreaElement))"
         @keydown="handleKeydown"
       />
@@ -508,14 +606,17 @@ defineExpose({ focus, selectAll, getMarkdown, finish, enterSourceMode, exitSourc
         :class="{ 'canvas-markdown-editor__block--editing': editingIndex === index }"
         data-testid="canvas-markdown-block"
         :data-block-index="index"
-        @click="startEdit(index)"
+        @click="handleBlockClick(index)"
       >
         <textarea
           v-if="editingIndex === index"
           :ref="setTextareaRef"
           v-model="draft"
           class="canvas-markdown-editor__textarea"
+          spellcheck="false"
           @blur="handleTextareaBlur(index)"
+          @compositionstart="handleCompositionStart"
+          @compositionend="handleCompositionEnd"
           @paste="handlePaste"
           @input="autoSizeTextarea(($event.target as HTMLTextAreaElement))"
           @keydown="handleKeydown"

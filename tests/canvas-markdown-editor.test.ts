@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { mount } from "@vue/test-utils"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { nextTick } from "vue"
 
 import CanvasMarkdownEditor from "@/components/canvas/CanvasMarkdownEditor.vue"
@@ -217,6 +217,81 @@ describe("CanvasMarkdownEditor 整卡编辑", () => {
     expect(wrapper.find(".canvas-markdown-editor__source").exists()).toBe(false)
     expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(2)
     expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+describe("CanvasMarkdownEditor 输入体验", () => {
+  it("输入法组合中的 Enter 不拆块", async () => {
+    const wrapper = await mountEditor("甲乙")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(1, 1)
+    await textarea.trigger("keydown", { key: "Enter", isComposing: true })
+
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("列表项回车自动续写标记", async () => {
+    const wrapper = await mountEditor("- 甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(3, 3)
+    await textarea.trigger("keydown", { key: "Enter" })
+
+    const next = wrapper.find("textarea").element as HTMLTextAreaElement
+    expect(next.value).toBe("- ")
+    expect(next.selectionStart).toBe(2)
+    wrapper.unmount()
+  })
+
+  it("空列表项再回车退出列表", async () => {
+    const wrapper = await mountEditor("- 甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(3, 3)
+    await textarea.trigger("keydown", { key: "Enter" })
+    await wrapper.find("textarea").trigger("keydown", { key: "Enter" })
+
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')[0].text()).toContain("甲")
+    expect(wrapper.find("textarea").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("代码围栏内回车只换行", async () => {
+    const wrapper = await mountEditor("```\ncode")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    const value = (textarea.element as HTMLTextAreaElement).value
+    ;(textarea.element as HTMLTextAreaElement).setSelectionRange(value.length, value.length)
+    await textarea.trigger("keydown", { key: "Enter" })
+
+    expect(wrapper.findAll('[data-testid="canvas-markdown-block"]')).toHaveLength(1)
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("```\ncode\n")
+    wrapper.unmount()
+  })
+
+  it("Ctrl+Enter 提交并退出编辑", async () => {
+    const wrapper = await mountEditor("甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+    const textarea = wrapper.find("textarea")
+    await textarea.setValue("甲改")
+    await textarea.trigger("keydown", { key: "Enter", ctrlKey: true })
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["甲改"])
+    expect(wrapper.emitted("finish")).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("预览态拖选文字时不进入编辑", async () => {
+    const spy = vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "甲" } as unknown as Selection)
+    const wrapper = await mountEditor("甲")
+    await wrapper.find('[data-testid="canvas-markdown-block"]').trigger("click")
+
+    expect(wrapper.find("textarea").exists()).toBe(false)
+    spy.mockRestore()
     wrapper.unmount()
   })
 })
