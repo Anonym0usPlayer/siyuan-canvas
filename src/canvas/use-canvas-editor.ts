@@ -210,6 +210,7 @@ export function useCanvasEditor(
           folderNameTitle: t("workspaceFolderNameTitle"),
           messageFileCopied: name => t("workspaceFileCopied", { name }),
           messageFileMoved: (name, folder) => t("messageFileMoved", { folder, name }),
+          messageCanvasReferencesUpdated: count => t("messageCanvasReferencesUpdated", { count }),
           messageFileRenamed: name => t("messageFileRenamed", { name }),
           messageFolderRenamed: name => t("workspaceFolderRenamed", { name }),
           newFolderMessage: name => t("workspaceNewFolder", { name }),

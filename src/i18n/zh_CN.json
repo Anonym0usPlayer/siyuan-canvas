@@ -224,6 +224,7 @@
   "messageUnableSaveCanvas": "无法保存 Canvas。",
   "messageFileMoved": "已将 {name} 移动到 {folder}",
   "messageUnableMoveFile": "无法移动文件。",
+  "messageCanvasReferencesUpdated": "已同步 {count} 处文档内嵌引用",
   "messageFileRenamed": "已重命名为 {name}",
   "messageUnableRenameFile": "无法重命名文件。",
   "messageConvertToDocumentSuccess": "已创建文档 {title}",

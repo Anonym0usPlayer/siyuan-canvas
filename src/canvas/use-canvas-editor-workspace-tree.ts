@@ -1,3 +1,4 @@
+import { rewriteCanvasReferences } from "@/canvas/canvas-embed-references"
 import { createEmptyCanvasDocument } from "@/canvas/document"
 import type { CanvasPluginBridge } from "@/canvas/use-canvas-editor-shared"
 import type { CanvasPluginSettings } from "@/canvas/plugin-data"
@@ -74,6 +75,7 @@ export interface WorkspaceTreeLabels {
   folderNameTitle: string
   messageFileCopied: (name: string) => string
   messageFileMoved: (name: string, folder: string) => string
+  messageCanvasReferencesUpdated?: (count: number) => string
   messageFileRenamed: (name: string) => string
   messageFolderRenamed: (name: string) => string
   newFolderMessage: (name: string) => string
@@ -102,6 +104,7 @@ const DEFAULT_WORKSPACE_TREE_LABELS: WorkspaceTreeLabels = {
   folderNameTitle: "Folder name",
   messageFileCopied: name => `Copied to ${name}`,
   messageFileMoved: (name, folder) => `Moved ${name} to ${folder}`,
+  messageCanvasReferencesUpdated: count => `Updated ${count} document reference(s)`,
   messageFileRenamed: name => `Renamed to ${name}`,
   messageFolderRenamed: name => `Renamed folder to ${name}`,
   newFolderMessage: name => `New folder: ${name}`,
@@ -376,8 +379,27 @@ export function createCanvasEditorWorkspaceTree(deps: WorkspaceTreeDependencies)
     await deps.plugin.removeRecentCanvasFile?.(sourcePath)
     deps.refreshRecentFiles()
     await refreshWorkspaceDocuments()
+    const updatedReferences = await syncCanvasReferences([{ newPath: targetFilePath, oldPath: sourcePath }])
     deps.showMessage(labels.messageFileMoved(fileName, targetFolderPath))
+    if (updatedReferences > 0) {
+      deps.showMessage(
+        labels.messageCanvasReferencesUpdated?.(updatedReferences) ?? `Updated ${updatedReferences} reference(s)`,
+        4000,
+        "info",
+      )
+    }
     return true
+  }
+
+  async function syncCanvasReferences(mappings: Array<{ newPath: string, oldPath: string }>) {
+    if (mappings.length === 0) return 0
+    try {
+      const result = await rewriteCanvasReferences(mappings)
+      return result.updated
+    } catch {
+      // 引用修复属于附加能力，失败不应阻断重命名主流程
+      return 0
+    }
   }
 
   async function renameWorkspaceDocument(oldPath: string) {
@@ -432,7 +454,15 @@ export function createCanvasEditorWorkspaceTree(deps: WorkspaceTreeDependencies)
     await deps.plugin.removeRecentCanvasFile?.(oldPath)
     deps.refreshRecentFiles()
     await refreshWorkspaceDocuments()
+    const updatedReferences = await syncCanvasReferences([{ newPath, oldPath }])
     deps.showMessage(labels.messageFileRenamed(sanitized))
+    if (updatedReferences > 0) {
+      deps.showMessage(
+        labels.messageCanvasReferencesUpdated?.(updatedReferences) ?? `Updated ${updatedReferences} reference(s)`,
+        4000,
+        "info",
+      )
+    }
   }
 
   async function renameWorkspaceFolder(folderPath: string) {
@@ -501,7 +531,18 @@ export function createCanvasEditorWorkspaceTree(deps: WorkspaceTreeDependencies)
 
       deps.refreshRecentFiles()
       await refreshWorkspaceDocuments()
+      const updatedReferences = await syncCanvasReferences(files.map(filePath => ({
+        newPath: `${newFolderPath}/${filePath.substring(folderPath.length + 1)}`,
+        oldPath: filePath,
+      })))
       deps.showMessage(labels.messageFolderRenamed(sanitized))
+      if (updatedReferences > 0) {
+        deps.showMessage(
+          labels.messageCanvasReferencesUpdated?.(updatedReferences) ?? `Updated ${updatedReferences} reference(s)`,
+          4000,
+          "info",
+        )
+      }
     } catch {
       await rollbackWrittenFiles()
       deps.showMessage(labels.unableToRenameFolderMessage, 4000, "error")

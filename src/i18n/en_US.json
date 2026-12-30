@@ -224,6 +224,7 @@
   "messageUnableSaveCanvas": "Unable to save canvas.",
   "messageFileMoved": "Moved {name} to {folder}",
   "messageUnableMoveFile": "Unable to move file.",
+  "messageCanvasReferencesUpdated": "Updated {count} embedded canvas reference(s)",
   "messageFileRenamed": "Renamed to {name}",
   "messageUnableRenameFile": "Unable to rename file.",
   "messageConvertToDocumentSuccess": "Created document {title}",

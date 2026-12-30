@@ -17,11 +17,11 @@ export interface CanvasEmbedRefreshEventDetail {
   path: string
 }
 
-function escapeMarkdownImageAlt(value: string): string {
+export function escapeMarkdownImageAlt(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/]/g, "\\]")
 }
 
-function escapeMarkdownLinkText(value: string): string {
+export function escapeMarkdownLinkText(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/]/g, "\\]")
 }
 
@@ -42,7 +42,7 @@ async function uploadCanvasEmbedPreview(svg: string, title: string): Promise<str
   return result?.succMap?.[fileName] || null
 }
 
-function escapeMarkdownImageTitle(value: string): string {
+export function escapeMarkdownImageTitle(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 }
 

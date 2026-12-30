@@ -15,6 +15,12 @@ import {
 } from "@/canvas/use-canvas-editor-workspace-tree"
 import type { CanvasPluginSettings } from "@/canvas/plugin-data"
 
+const rewriteCanvasReferencesMock = vi.hoisted(() => vi.fn())
+
+vi.mock("@/canvas/canvas-embed-references", () => ({
+  rewriteCanvasReferences: rewriteCanvasReferencesMock,
+}))
+
 type MockReadDir = (path: string) => Promise<WorkspaceEntry[]>
 
 function makeSettings(dir: string): CanvasPluginSettings {
@@ -483,6 +489,49 @@ describe("workspace tree", () => {
   })
 
   describe("renameWorkspaceDocument", () => {
+    it("renames the canvas and syncs document references to the new path", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: true,
+        text: async () => '{"nodes":[],"edges":[]}',
+      } as Response)
+      readDirMock.mockResolvedValue([])
+      putFileMock.mockResolvedValue(undefined)
+      removeFileMock.mockResolvedValue(undefined)
+      rewriteCanvasReferencesMock.mockResolvedValue({ failed: 0, updated: 2 })
+
+      const tree = createTree({ promptText: vi.fn(async () => "新名字") })
+      await tree.renameWorkspaceDocument("/dir/旧名字.canvas")
+
+      expect(putFileMock).toHaveBeenCalledWith("/dir/新名字.canvas", false, expect.any(Blob))
+      expect(removeFileMock).toHaveBeenCalledWith("/dir/旧名字.canvas")
+      expect(rewriteCanvasReferencesMock).toHaveBeenCalledWith([
+        { newPath: "/dir/新名字.canvas", oldPath: "/dir/旧名字.canvas" },
+      ])
+      expect(showMessageMock).toHaveBeenCalledWith("Updated 2 document reference(s)", 4000, "info")
+    })
+
+    it("keeps renaming working when reference sync fails", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: true,
+        text: async () => '{"nodes":[],"edges":[]}',
+      } as Response)
+      readDirMock.mockResolvedValue([])
+      putFileMock.mockResolvedValue(undefined)
+      removeFileMock.mockResolvedValue(undefined)
+      rewriteCanvasReferencesMock.mockRejectedValue(new Error("sql down"))
+
+      const tree = createTree({ promptText: vi.fn(async () => "新名字") })
+      await tree.renameWorkspaceDocument("/dir/旧名字.canvas")
+
+      expect(putFileMock).toHaveBeenCalled()
+      expect(showMessageMock).toHaveBeenCalledWith("Renamed to 新名字")
+      expect(showMessageMock).not.toHaveBeenCalledWith(
+        expect.stringMatching(/Updated \d+ document reference/),
+        4000,
+        "info",
+      )
+    })
+
     it("sanitizes filename: removes special characters", () => {
       const result = "test:file*<>|?.canvas".replace(/[\\/:*?"'<>|]/g, "_")
       expect(result).toBe("test_file_____.canvas")
